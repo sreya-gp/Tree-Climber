@@ -75,19 +75,40 @@
             </div>
         </section>
 
-        <!-- How To Play Screen -->
+        <!-- How To Play / Interactive Tutorial Screen -->
         <section id="howto-screen" class="overlay-screen hidden">
-            <div class="menu-card">
-                <h2 class="screen-title">How To Play</h2>
-                <div class="info-list">
-                    <div class="info-item"><strong>Move:</strong> A / D or Left / Right Arrows</div>
-                    <div class="info-item"><strong>Climb Trunk:</strong> W / S or Up / Down Arrows</div>
-                    <div class="info-item"><strong>Jump:</strong> Spacebar</div>
-                    <div class="info-item"><strong>Pause:</strong> Esc or P</div>
-                    <div class="info-item"><strong>Tip:</strong> Watch for shaking unstable branches, wind gusts, and wildlife hazards!</div>
+            <div class="menu-card tutorial-card">
+                <div class="tutorial-header">
+                    <span id="tut-step-label" class="eyebrow">Step 1 of 5</span>
+                    <button id="btn-tut-skip" class="tut-skip-btn" type="button">Skip Tutorial</button>
                 </div>
-                <button id="btn-howto-back" class="adv-btn adv-btn-secondary" type="button">
-                    <span class="btn-text">BACK</span>
+                <h2 id="tut-title" class="screen-title">Movement</h2>
+
+                <div class="tutorial-stage">
+                    <canvas id="tutorialCanvas" width="340" height="150" aria-label="Tutorial Demonstration"></canvas>
+                </div>
+
+                <div id="tut-keys" class="tut-keys"></div>
+                <p id="tut-desc" class="menu-subtitle"></p>
+
+                <div id="tut-dots" class="tut-dots" aria-hidden="true">
+                    <span class="tut-dot active"></span>
+                    <span class="tut-dot"></span>
+                    <span class="tut-dot"></span>
+                    <span class="tut-dot"></span>
+                    <span class="tut-dot"></span>
+                </div>
+
+                <div class="tut-nav">
+                    <button id="btn-tut-prev" class="adv-btn adv-btn-secondary" type="button">
+                        <span class="btn-text">PREVIOUS</span>
+                    </button>
+                    <button id="btn-tut-next" class="adv-btn adv-btn-primary" type="button">
+                        <span class="btn-text">NEXT</span>
+                    </button>
+                </div>
+                <button id="btn-tut-practice" class="adv-btn adv-btn-primary hidden" type="button">
+                    <span class="btn-text">START PRACTICING</span>
                 </button>
             </div>
         </section>

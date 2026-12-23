@@ -536,6 +536,37 @@ class TreeClimberGame {
         this.startY = 0;
         this.maxHeightClimbed = 0;
 
+        this.tutorialStep = 0;
+        this.tutorialSteps = [
+            {
+                title: "1. Movement",
+                keys: ["←", "→", "A", "D"],
+                desc: "Use the Left and Right Arrow keys (or A and D) to walk smoothly across branches and position your jumps."
+            },
+            {
+                title: "2. Jumping",
+                keys: ["SPACE"],
+                desc: "Press Spacebar to leap into the air. You can jump again immediately after landing on any branch!"
+            },
+            {
+                title: "3. Branch Climbing",
+                keys: ["↑", "↓", "W", "S"],
+                desc: "Approach the central tree trunk and press Up / Down (or W / S) to climb, or jump between branches."
+            },
+            {
+                title: "4. Unstable Branches",
+                keys: ["! WATCH OUT !"],
+                desc: "Dry amber branches shake and crack when you land on them. Jump away quickly before they collapse!"
+            },
+            {
+                title: "5. Avoiding Obstacles",
+                keys: ["TIMING", "DODGE"],
+                desc: "Watch for warning markers! Jump over squirrels and snakes, and dodge flying birds and falling debris."
+            }
+        ];
+        this.tutorialCanvas = document.getElementById("tutorialCanvas");
+        this.tutorialCtx = this.tutorialCanvas ? this.tutorialCanvas.getContext("2d") : null;
+
         this.ui = {
             hud: document.getElementById("hud"),
             hudLevel: document.getElementById("hud-level"),
@@ -615,6 +646,8 @@ class TreeClimberGame {
         });
         document.getElementById("btn-howto")?.addEventListener("click", () => {
             this.sfx.playClick();
+            this.tutorialStep = 0;
+            this.updateTutorialUI();
             this.setGameState("HOWTO");
         });
         document.getElementById("btn-levels")?.addEventListener("click", () => {
@@ -633,9 +666,27 @@ class TreeClimberGame {
             this.sfx.playClick();
             this.setGameState("MENU");
         });
-        document.getElementById("btn-howto-back")?.addEventListener("click", () => {
+        document.getElementById("btn-tut-skip")?.addEventListener("click", () => {
             this.sfx.playClick();
             this.setGameState("MENU");
+        });
+        document.getElementById("btn-tut-prev")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            if (this.tutorialStep > 0) {
+                this.tutorialStep -= 1;
+                this.updateTutorialUI();
+            }
+        });
+        document.getElementById("btn-tut-next")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            if (this.tutorialStep < this.tutorialSteps.length - 1) {
+                this.tutorialStep += 1;
+                this.updateTutorialUI();
+            }
+        });
+        document.getElementById("btn-tut-practice")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            this.startGame(1);
         });
         document.getElementById("btn-settings-back")?.addEventListener("click", () => {
             this.sfx.playClick();
@@ -709,6 +760,91 @@ class TreeClimberGame {
             btn.style.opacity = locked ? "0.45" : "1";
             btn.style.cursor = locked ? "not-allowed" : "pointer";
         });
+    }
+
+    updateTutorialUI() {
+        const step = this.tutorialSteps[this.tutorialStep];
+        if (!step) return;
+
+        const label = document.getElementById("tut-step-label");
+        const title = document.getElementById("tut-title");
+        const keys = document.getElementById("tut-keys");
+        const desc = document.getElementById("tut-desc");
+        const prevBtn = document.getElementById("btn-tut-prev");
+        const nextBtn = document.getElementById("btn-tut-next");
+        const practiceBtn = document.getElementById("btn-tut-practice");
+
+        if (label) label.textContent = `Step ${this.tutorialStep + 1} of ${this.tutorialSteps.length}`;
+        if (title) title.textContent = step.title;
+        if (desc) desc.textContent = step.desc;
+        if (keys) {
+            keys.innerHTML = step.keys.map((k) => `<span class="keycap">${k}</span>`).join("");
+        }
+
+        document.querySelectorAll(".tut-dot").forEach((dot, idx) => {
+            dot.classList.toggle("active", idx === this.tutorialStep);
+        });
+
+        if (prevBtn) prevBtn.style.visibility = this.tutorialStep === 0 ? "hidden" : "visible";
+        const isLast = this.tutorialStep === this.tutorialSteps.length - 1;
+        nextBtn?.classList.toggle("hidden", isLast);
+        practiceBtn?.classList.toggle("hidden", !isLast);
+    }
+
+    renderTutorialDemo() {
+        const ctx = this.tutorialCtx;
+        if (!ctx) return;
+        const w = this.tutorialCanvas.width;
+        const h = this.tutorialCanvas.height;
+        const t = this.elapsedTime;
+
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#1b3d27";
+        ctx.fillRect(0, 0, w, h);
+
+        // Demo branch
+        const shakeX = this.tutorialStep === 3 ? Math.sin(t * 45) * 3 : 0;
+        ctx.fillStyle = this.tutorialStep === 3 ? "#9c6b3b" : "#5c3923";
+        ctx.beginPath();
+        ctx.roundRect(70 + shakeX, 112, 200, 16, 7);
+        ctx.fill();
+
+        // Demo character position based on step
+        let px = w / 2;
+        let py = 112;
+        if (this.tutorialStep === 0) {
+            px = w / 2 + Math.sin(t * 2.4) * 65;
+        } else if (this.tutorialStep === 1) {
+            py = 112 - Math.abs(Math.sin(t * 3)) * 48;
+        } else if (this.tutorialStep === 2) {
+            ctx.fillStyle = "#4a2c19";
+            ctx.fillRect(w / 2 - 22, 0, 44, h);
+            py = 112 - ((t * 35) % 70);
+        } else if (this.tutorialStep === 3) {
+            px = w / 2 + (Math.sin(t * 2.5) > 0.4 ? 55 : 0);
+            py = 112 - (Math.sin(t * 2.5) > 0.4 ? 26 : 0);
+        } else if (this.tutorialStep === 4) {
+            const birdX = (t * 110) % (w + 40) - 20;
+            ctx.fillStyle = "#37474f";
+            ctx.beginPath();
+            ctx.ellipse(birdX, 55, 11, 6, 0, 0, Math.PI * 2);
+            ctx.fill();
+            py = 112 - Math.abs(Math.sin(t * 3.2)) * 38;
+        }
+
+        // Mini climber icon
+        ctx.fillStyle = "#4f9d45";
+        ctx.beginPath();
+        ctx.roundRect(px - 9, py - 26, 18, 18, 4);
+        ctx.fill();
+        ctx.fillStyle = "#f7cba4";
+        ctx.beginPath();
+        ctx.arc(px, py - 32, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#d9534f";
+        ctx.beginPath();
+        ctx.arc(px, py - 34, 7.5, Math.PI, 0);
+        ctx.fill();
     }
 
     setGameState(state) {
@@ -1609,6 +1745,9 @@ class TreeClimberGame {
         }
         if (this.gameState === "PLAYING" && Math.abs(this.windStrength) > 0.12) {
             this.drawWindEffects(ctx);
+        }
+        if (this.gameState === "HOWTO") {
+            this.renderTutorialDemo();
         }
     }
 

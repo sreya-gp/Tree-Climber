@@ -365,3 +365,93 @@ body {
     accent-color: #66bb6a;
     cursor: pointer;
 }
+
+/* Interactive Tutorial */
+.tutorial-card {
+    max-width: 480px;
+}
+
+.tutorial-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.tut-skip-btn {
+    cursor: pointer;
+    background: none;
+    border: none;
+    color: #a5d6a7;
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.tutorial-stage {
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    background: #173623;
+    margin-bottom: 14px;
+}
+
+#tutorialCanvas {
+    display: block;
+    width: 100%;
+    height: 150px;
+}
+
+.tut-keys {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.keycap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    padding: 5px 10px;
+    border-radius: 7px;
+    background: linear-gradient(180deg, #3e2718, #24150c);
+    border: 1px solid #d4af37;
+    box-shadow: 0 3px 0 #140b05;
+    color: #fff8e1;
+    font-size: 0.82rem;
+    font-weight: 800;
+}
+
+.tut-dots {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.tut-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.22);
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.tut-dot.active {
+    background: #ffd54f;
+    transform: scale(1.25);
+}
+
+.tut-nav {
+    display: flex;
+    gap: 12px;
+}
+
+.tut-nav .adv-btn {
+    margin-top: 0;
+}
