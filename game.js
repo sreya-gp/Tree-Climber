@@ -147,6 +147,7 @@ class Player {
         this.knockbackTimer = 0;
         this.coyoteTimer = 0;
         this.jumpBufferTimer = 0;
+        this.landingTimer = 0;
     }
 
     placeOnStartBranch(branches) {
@@ -175,6 +176,10 @@ class Player {
 
     update(dt, input, branches, trunkBounds, groundY) {
         this.animTime += dt;
+        const wasOnGround = this.onGround;
+        if (this.landingTimer > 0) {
+            this.landingTimer = Math.max(0, this.landingTimer - dt);
+        }
         if (this.knockbackTimer > 0) {
             this.knockbackTimer = Math.max(0, this.knockbackTimer - dt);
         }
@@ -322,6 +327,10 @@ class Player {
             this.isClimbing = false;
         }
 
+        if (this.onGround && !wasOnGround) {
+            this.landingTimer = 0.12;
+        }
+
         // Determine animation state
         if (this.isClimbing) {
             this.state = "climbing";
@@ -356,7 +365,7 @@ class Player {
         let rightLegOffset = 0;
 
         if (this.state === "idle") {
-            bodyBob = Math.sin(t * 3.2) * 1.8;
+            bodyBob = Math.sin(t * 3.2) * 1.8 + (this.landingTimer > 0 ? 3.5 : 0);
             if (isMoving) {
                 leftLegOffset = Math.sin(t * 14) * 5;
                 rightLegOffset = -Math.sin(t * 14) * 5;
