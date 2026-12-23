@@ -371,6 +371,7 @@ class TreeClimberGame {
         this.bgTrees = [];
         this.sideTrees = [];
         this.branches = [];
+        this.finishPoint = null;
 
         this.input = {
             left: false,
@@ -589,6 +590,32 @@ class TreeClimberGame {
         const groundY = this.getGroundY();
         const trunk = this.getTrunkBounds();
 
+        if (this.currentLevel === 1) {
+            const topY = 105;
+            const span = Math.max(240, groundY - 60 - topY);
+            const step = span / 5;
+
+            // Single-screen beginner-friendly layout: wide, stable branches
+            this.branches = [
+                // Starting platform at the bottom
+                { x: trunk.cx - 110, y: groundY - 55, width: 220, side: "center" },
+                { x: trunk.left - 175, y: groundY - 55 - step, width: 190, side: "left" },
+                { x: trunk.right - 15, y: groundY - 55 - step * 2, width: 190, side: "right" },
+                { x: trunk.left - 170, y: groundY - 55 - step * 3, width: 185, side: "left" },
+                { x: trunk.right - 15, y: groundY - 55 - step * 4, width: 185, side: "right" },
+                // Finish platform near the top
+                { x: trunk.cx - 95, y: topY, width: 190, side: "center" }
+            ];
+
+            this.finishPoint = {
+                x: trunk.cx,
+                y: topY,
+                radius: 34
+            };
+            return;
+        }
+
+        this.finishPoint = null;
         this.branches = [
             { x: trunk.left - 135, y: groundY - 115, width: 150, side: "left" },
             { x: trunk.right - 15, y: groundY - 225, width: 150, side: "right" },
@@ -642,10 +669,14 @@ class TreeClimberGame {
                 this.score = climbed * 10;
             }
 
-            // Smooth camera follow for upward climbing progression
-            const targetCameraY = Math.min(0, this.player.y - this.height * 0.48);
-            this.cameraY += (targetCameraY - this.cameraY) * Math.min(1, dt * 6);
-            this.ensureBranches();
+            if (this.currentLevel === 1) {
+                this.cameraY = 0;
+            } else {
+                // Smooth camera follow for upward climbing progression
+                const targetCameraY = Math.min(0, this.player.y - this.height * 0.48);
+                this.cameraY += (targetCameraY - this.cameraY) * Math.min(1, dt * 6);
+                this.ensureBranches();
+            }
 
             // Fall below visible camera view -> lose a life or Game Over
             if (this.cameraY < -50 && this.player.y > this.cameraY + this.height + 60) {
@@ -672,14 +703,28 @@ class TreeClimberGame {
             }
 
             // Check level victory target
-            const target = this.levelTargets[this.currentLevel] || 400;
-            if (this.maxHeightClimbed >= target) {
-                this.updateHUD();
-                if (this.ui.victoryStats) {
-                    this.ui.victoryStats.textContent = `Score: ${this.score} · Time: ${this.formatTime(this.playTime)}`;
+            if (this.currentLevel === 1 && this.finishPoint) {
+                const dx = this.player.x - this.finishPoint.x;
+                const dy = (this.player.y - this.player.height * 0.5) - (this.finishPoint.y - 18);
+                if (Math.hypot(dx, dy) <= this.finishPoint.radius + 16) {
+                    this.score = Math.max(this.score, 1000);
+                    this.updateHUD();
+                    if (this.ui.victoryStats) {
+                        this.ui.victoryStats.textContent = `Score: ${this.score} · Time: ${this.formatTime(this.playTime)}`;
+                    }
+                    this.setGameState("VICTORY");
+                    return;
                 }
-                this.setGameState("VICTORY");
-                return;
+            } else {
+                const target = this.levelTargets[this.currentLevel] || 400;
+                if (this.maxHeightClimbed >= target) {
+                    this.updateHUD();
+                    if (this.ui.victoryStats) {
+                        this.ui.victoryStats.textContent = `Score: ${this.score} · Time: ${this.formatTime(this.playTime)}`;
+                    }
+                    this.setGameState("VICTORY");
+                    return;
+                }
             }
 
             this.updateHUD();
@@ -722,6 +767,7 @@ class TreeClimberGame {
         ctx.translate(0, -this.cameraY);
         this.drawCentralTrunk(ctx, groundY);
         this.drawBranches(ctx);
+        this.drawFinishPoint(ctx);
         this.drawGroundAndFoliage(ctx, groundY);
         this.player.render(ctx);
         ctx.restore();
@@ -732,10 +778,17 @@ class TreeClimberGame {
 
     drawSkyAndBackground(ctx, groundY) {
         const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
-        skyGrad.addColorStop(0, "#193c2b");
-        skyGrad.addColorStop(0.45, "#2b5c3b");
-        skyGrad.addColorStop(0.85, "#467a4b");
-        skyGrad.addColorStop(1, "#6b9c63");
+        if (this.currentLevel === 1) {
+            skyGrad.addColorStop(0, "#2f6b47");
+            skyGrad.addColorStop(0.45, "#4c9158");
+            skyGrad.addColorStop(0.85, "#74b56a");
+            skyGrad.addColorStop(1, "#a2d179");
+        } else {
+            skyGrad.addColorStop(0, "#193c2b");
+            skyGrad.addColorStop(0.45, "#2b5c3b");
+            skyGrad.addColorStop(0.85, "#467a4b");
+            skyGrad.addColorStop(1, "#6b9c63");
+        }
 
         ctx.fillStyle = skyGrad;
         ctx.fillRect(0, 0, this.width, this.height);
@@ -906,6 +959,46 @@ class TreeClimberGame {
             ctx.roundRect(branch.x + 6, branch.y, branch.width - 12, 5, 3);
             ctx.fill();
         }
+    }
+
+    drawFinishPoint(ctx) {
+        if (!this.finishPoint) return;
+
+        const { x, y, radius } = this.finishPoint;
+        const pulse = 1 + Math.sin(this.elapsedTime * 3.5) * 0.08;
+
+        // Glowing aura
+        const glow = ctx.createRadialGradient(x, y - 22, 4, x, y - 22, radius * 1.45 * pulse);
+        glow.addColorStop(0, "rgba(255, 241, 118, 0.75)");
+        glow.addColorStop(0.5, "rgba(255, 213, 79, 0.3)");
+        glow.addColorStop(1, "rgba(255, 213, 79, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(x, y - 22, radius * 1.45 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Flag pole
+        ctx.strokeStyle = "#fff8e1";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y - 46);
+        ctx.stroke();
+
+        // Golden banner flag
+        ctx.fillStyle = "#ffca28";
+        ctx.beginPath();
+        ctx.moveTo(x, y - 46);
+        ctx.lineTo(x + 34, y - 36);
+        ctx.lineTo(x, y - 26);
+        ctx.closePath();
+        ctx.fill();
+
+        // Label
+        ctx.fillStyle = "#fffde7";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("FINISH", x, y - 54);
     }
 
     drawGroundAndFoliage(ctx, groundY) {
