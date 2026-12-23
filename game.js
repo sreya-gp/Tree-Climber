@@ -215,7 +215,7 @@ class Player {
         this.onGround = false;
         if (!this.isClimbing && this.vy >= 0) {
             for (const branch of branches) {
-                if (branch.state === "collapsed") continue;
+                if (branch.state === "collapsed" || branch.isHidden) continue;
 
                 const withinX =
                     this.x + halfW * 0.6 >= branch.x &&
@@ -789,21 +789,27 @@ class TreeClimberGame {
         this.ensureBranches();
     }
 
-    createBranch(x, y, width, side, type = "stable", hasCheckpoint = false, moving = false) {
+    createBranch(x, y, width, side, type = "stable", hasCheckpoint = false, motionType = "none", disappearing = false, collapseDelay = 1.25) {
         return {
             x,
             baseX: x,
             y,
+            baseY: y,
             width,
             side,
             type,
             hasCheckpoint,
             checkpointClaimed: false,
-            moving,
-            moveRange: moving ? 38 : 0,
-            moveSpeed: moving ? 1.8 + Math.random() * 0.8 : 0,
+            motionType, // none | horizontal | vertical | swing
+            moveRange: motionType === "none" ? 0 : (motionType === "vertical" ? 28 : 38),
+            moveSpeed: motionType === "none" ? 0 : 1.7 + Math.random() * 0.7,
             movePhase: Math.random() * Math.PI * 2,
             prevX: x,
+            prevY: y,
+            disappearing,
+            disappearTimer: Math.random() * 4,
+            isHidden: false,
+            collapseDelay,
             state: "intact", // intact | shaking | collapsed
             shakeTimer: 0,
             collapseY: 0,
@@ -820,7 +826,7 @@ class TreeClimberGame {
         while (highestY > this.cameraY - 250) {
             const isLevel2 = this.currentLevel === 2;
             const nextSide = this.branches.length % 2 === 0 ? "left" : "right";
-            const gap = isLevel2 ? 112 + Math.random() * 26 : 100 + Math.random() * 28;
+            const gap = isLevel2 ? 118 + Math.random() * 24 : 100 + Math.random() * 28;
             const width = isLevel2 ? 95 + Math.random() * 30 : 125 + Math.random() * 35;
             const y = highestY - gap;
             const offset = isLevel2 ? 10 + Math.random() * 22 : 15;
@@ -830,13 +836,22 @@ class TreeClimberGame {
             const unstableChance = isLevel2 ? 0.55 : 0.38;
             const type = Math.random() < unstableChance ? "unstable" : "stable";
             const hasCheckpoint = this.branches.length % 6 === 0;
-            const moving = this.currentLevel >= 2 && this.branches.length % 4 === 2;
 
-            const branch = this.createBranch(x, y, width, nextSide, type, hasCheckpoint, moving);
+            let motionType = "none";
+            if (this.currentLevel >= 2) {
+                const mod = this.branches.length % 7;
+                if (mod === 2) motionType = "horizontal";
+                else if (mod === 4) motionType = "vertical";
+                else if (mod === 5) motionType = "swing";
+            }
+            const disappearing = this.currentLevel >= 2 && type === "stable" && motionType === "none" && this.branches.length % 6 === 3;
+            const collapseDelay = isLevel2 ? 0.85 + Math.random() * 0.6 : 1.25;
+
+            const branch = this.createBranch(x, y, width, nextSide, type, hasCheckpoint, motionType, disappearing, collapseDelay);
             this.branches.push(branch);
 
-            // Spawn a squirrel on select stable, non-moving branches in Level 2+
-            if (this.currentLevel >= 2 && !moving && type === "stable" && this.branches.length % 3 === 0) {
+            // Spawn a squirrel on select stable, non-moving, non-disappearing branches in Level 2+
+            if (this.currentLevel >= 2 && motionType === "none" && !disappearing && type === "stable" && this.branches.length % 3 === 0) {
                 this.squirrels.push({
                     branch,
                     x: branch.x + branch.width * 0.5,
@@ -910,26 +925,47 @@ class TreeClimberGame {
                 }
             }
 
-            // Update moving branches & unstable branches
+            // Update moving, disappearing & unstable branches
             for (const branch of this.branches) {
-                if (branch.moving && branch.state !== "collapsed") {
-                    branch.prevX = branch.x;
-                    branch.x = branch.baseX + Math.sin(this.elapsedTime * branch.moveSpeed + branch.movePhase) * branch.moveRange;
-                    const dx = branch.x - branch.prevX;
-                    if (
-                        this.player.onGround &&
-                        Math.abs(this.player.y - branch.y) < 4 &&
-                        this.player.x >= branch.x - 10 &&
-                        this.player.x <= branch.x + branch.width + 10
-                    ) {
-                        this.player.x += dx;
+                if (branch.state !== "collapsed") {
+                    if (branch.motionType !== "none") {
+                        branch.prevX = branch.x;
+                        branch.prevY = branch.y;
+                        const wave = Math.sin(this.elapsedTime * branch.moveSpeed + branch.movePhase);
+
+                        if (branch.motionType === "horizontal") {
+                            branch.x = branch.baseX + wave * branch.moveRange;
+                        } else if (branch.motionType === "vertical") {
+                            branch.y = branch.baseY + wave * branch.moveRange;
+                        } else if (branch.motionType === "swing") {
+                            branch.x = branch.baseX + wave * branch.moveRange;
+                            branch.y = branch.baseY + (1 - Math.cos(wave * 0.9)) * 18;
+                        }
+
+                        const dx = branch.x - branch.prevX;
+                        const dy = branch.y - branch.prevY;
+                        if (
+                            !branch.isHidden &&
+                            this.player.onGround &&
+                            Math.abs(this.player.y - branch.prevY) < 6 &&
+                            this.player.x >= branch.x - 12 &&
+                            this.player.x <= branch.x + branch.width + 12
+                        ) {
+                            this.player.x += dx;
+                            this.player.y += dy;
+                        }
+                    }
+
+                    if (branch.disappearing) {
+                        branch.disappearTimer = (branch.disappearTimer + dt) % 4.5;
+                        branch.isHidden = branch.disappearTimer > 3.0;
                     }
                 }
 
                 if (branch.type !== "unstable") continue;
                 if (branch.state === "shaking") {
                     branch.shakeTimer += dt;
-                    if (branch.shakeTimer >= 1.25) {
+                    if (branch.shakeTimer >= branch.collapseDelay) {
                         branch.state = "collapsed";
                         this.sfx.playCollapse();
                     }
@@ -1343,6 +1379,12 @@ class TreeClimberGame {
 
             if (branch.state === "collapsed") {
                 ctx.globalAlpha = branch.collapseAlpha;
+            } else if (branch.disappearing) {
+                if (branch.isHidden) {
+                    ctx.globalAlpha = 0.22;
+                } else if (branch.disappearTimer > 2.3) {
+                    ctx.globalAlpha = 0.55 + Math.sin(this.elapsedTime * 22) * 0.35;
+                }
             }
 
             const bx = branch.x + offsetX;
