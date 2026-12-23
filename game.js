@@ -422,6 +422,7 @@ class TreeClimberGame {
 
         this.gameState = "MENU"; // MENU | LEVEL_SELECT | PLAYING | PAUSED | GAMEOVER | VICTORY
         this.currentLevel = 1;
+        this.unlockedLevel = this.loadUnlockedLevel();
         this.levelTargets = { 1: 400, 2: 750, 3: 1100 };
         this.score = 0;
         this.bonusScore = 0;
@@ -512,7 +513,42 @@ class TreeClimberGame {
             const nextLevel = this.currentLevel < 3 ? this.currentLevel + 1 : 1;
             this.startGame(nextLevel);
         });
+        document.getElementById("btn-victory-retry")?.addEventListener("click", () => {
+            this.startGame(this.currentLevel);
+        });
         document.getElementById("btn-menu-victory")?.addEventListener("click", () => this.setGameState("MENU"));
+        this.updateLevelButtons();
+    }
+
+    loadUnlockedLevel() {
+        try {
+            const saved = Number(localStorage.getItem("treeClimber_unlockedLevel"));
+            return saved >= 1 && saved <= 3 ? saved : 1;
+        } catch {
+            return 1;
+        }
+    }
+
+    unlockNextLevel() {
+        if (this.currentLevel >= this.unlockedLevel && this.currentLevel < 3) {
+            this.unlockedLevel = this.currentLevel + 1;
+            try {
+                localStorage.setItem("treeClimber_unlockedLevel", String(this.unlockedLevel));
+            } catch {
+                // Ignore storage errors
+            }
+            this.updateLevelButtons();
+        }
+    }
+
+    updateLevelButtons() {
+        document.querySelectorAll(".level-btn").forEach((btn) => {
+            const level = Number(btn.dataset.level) || 1;
+            const locked = level > this.unlockedLevel;
+            btn.disabled = locked;
+            btn.style.opacity = locked ? "0.45" : "1";
+            btn.style.cursor = locked ? "not-allowed" : "pointer";
+        });
     }
 
     setGameState(state) {
@@ -887,6 +923,7 @@ class TreeClimberGame {
                     this.bonusScore += completionBonus;
                     this.score += completionBonus;
                     this.saveLevelScore(this.currentLevel, this.score);
+                    this.unlockNextLevel();
                     this.updateHUD();
                     if (this.ui.victoryStats) {
                         this.ui.victoryStats.textContent = `Score: ${this.score} (+${completionBonus} Bonus) · Time: ${this.formatTime(this.playTime)}`;
@@ -901,6 +938,7 @@ class TreeClimberGame {
                     this.bonusScore += completionBonus;
                     this.score += completionBonus;
                     this.saveLevelScore(this.currentLevel, this.score);
+                    this.unlockNextLevel();
                     this.updateHUD();
                     if (this.ui.victoryStats) {
                         this.ui.victoryStats.textContent = `Score: ${this.score} (+${completionBonus} Bonus) · Time: ${this.formatTime(this.playTime)}`;
