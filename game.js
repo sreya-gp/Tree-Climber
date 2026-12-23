@@ -424,8 +424,11 @@ class TreeClimberGame {
         this.currentLevel = 1;
         this.levelTargets = { 1: 400, 2: 750, 3: 1100 };
         this.score = 0;
+        this.bonusScore = 0;
         this.lives = 3;
+        this.failedAttempts = 0;
         this.playTime = 0;
+        this.countdownTime = 90;
         this.startY = 0;
         this.maxHeightClimbed = 0;
 
@@ -433,6 +436,7 @@ class TreeClimberGame {
             hud: document.getElementById("hud"),
             hudLevel: document.getElementById("hud-level"),
             hudScore: document.getElementById("hud-score"),
+            hudProgress: document.getElementById("hud-progress"),
             hudTimer: document.getElementById("hud-timer"),
             hudLives: document.getElementById("hud-lives"),
             menuScreen: document.getElementById("menu-screen"),
@@ -528,8 +532,10 @@ class TreeClimberGame {
     startGame(level = 1) {
         this.currentLevel = level;
         this.score = 0;
+        this.bonusScore = 0;
         this.lives = 3;
         this.playTime = 0;
+        this.countdownTime = level === 1 ? 0 : 90 + (level - 2) * 30;
         this.maxHeightClimbed = 0;
         this.cameraY = 0;
 
@@ -538,6 +544,20 @@ class TreeClimberGame {
         this.startY = this.player.y;
         this.updateHUD();
         this.setGameState("PLAYING");
+    }
+
+    saveLevelScore(level, score) {
+        try {
+            const key = "treeClimber_bestScores";
+            const raw = localStorage.getItem(key);
+            const scores = raw ? JSON.parse(raw) : {};
+            if (!scores[level] || score > scores[level]) {
+                scores[level] = score;
+                localStorage.setItem(key, JSON.stringify(scores));
+            }
+        } catch {
+            // Ignore storage errors in restricted environments
+        }
     }
 
     togglePause() {
@@ -554,10 +574,25 @@ class TreeClimberGame {
         return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
     }
 
+    getClimbingProgress() {
+        if (this.currentLevel === 1 && this.finishPoint) {
+            const total = Math.max(1, this.startY - this.finishPoint.y);
+            const current = Math.max(0, this.startY - this.player.y);
+            return Math.min(100, Math.round((current / total) * 100));
+        }
+        const target = this.levelTargets[this.currentLevel] || 400;
+        return Math.min(100, Math.round((this.maxHeightClimbed / target) * 100));
+    }
+
     updateHUD() {
         if (this.ui.hudLevel) this.ui.hudLevel.textContent = String(this.currentLevel);
         if (this.ui.hudScore) this.ui.hudScore.textContent = String(this.score);
-        if (this.ui.hudTimer) this.ui.hudTimer.textContent = this.formatTime(this.playTime);
+        if (this.ui.hudProgress) this.ui.hudProgress.textContent = `${this.getClimbingProgress()}%`;
+        if (this.ui.hudTimer) {
+            this.ui.hudTimer.textContent = this.currentLevel === 1
+                ? `${this.formatTime(this.playTime)} (Relaxed)`
+                : this.formatTime(Math.max(0, this.countdownTime));
+        }
         if (this.ui.hudLives) {
             this.ui.hudLives.textContent = this.lives > 0 ? "❤️".repeat(this.lives) : "0";
         }
@@ -680,7 +715,7 @@ class TreeClimberGame {
                 this.createBranch(trunk.cx - 110, groundY - 55, 220, "center", "stable"),
                 this.createBranch(trunk.left - 175, groundY - 55 - step, 190, "left", "stable"),
                 this.createBranch(trunk.right - 15, groundY - 55 - step * 2, 190, "right", "unstable"),
-                this.createBranch(trunk.left - 170, groundY - 55 - step * 3, 185, "left", "stable"),
+                this.createBranch(trunk.left - 170, groundY - 55 - step * 3, 185, "left", "stable", true),
                 this.createBranch(trunk.right - 15, groundY - 55 - step * 4, 185, "right", "stable"),
                 // Finish platform near the top
                 this.createBranch(trunk.cx - 95, topY, 190, "center", "stable")
@@ -704,13 +739,15 @@ class TreeClimberGame {
         this.ensureBranches();
     }
 
-    createBranch(x, y, width, side, type = "stable") {
+    createBranch(x, y, width, side, type = "stable", hasCheckpoint = false) {
         return {
             x,
             y,
             width,
             side,
             type,
+            hasCheckpoint,
+            checkpointClaimed: false,
             state: "intact", // intact | shaking | collapsed
             shakeTimer: 0,
             collapseY: 0,
@@ -747,6 +784,20 @@ class TreeClimberGame {
 
         if (this.gameState === "PLAYING") {
             this.playTime += dt;
+            if (this.currentLevel > 1) {
+                this.countdownTime -= dt;
+                if (this.countdownTime <= 0) {
+                    this.countdownTime = 0;
+                    this.failedAttempts += 1;
+                    this.updateHUD();
+                    if (this.ui.gameoverStats) {
+                        this.ui.gameoverStats.textContent = `Time's Up! Score: ${this.score} · Attempts: ${this.failedAttempts}`;
+                    }
+                    this.setGameState("GAMEOVER");
+                    return;
+                }
+            }
+
             this.player.update(
                 dt,
                 this.input,
@@ -755,6 +806,21 @@ class TreeClimberGame {
                 this.getGroundY()
             );
             this.input.jumpPressed = false;
+
+            // Checkpoints on branches
+            for (const branch of this.branches) {
+                if (branch.hasCheckpoint && !branch.checkpointClaimed) {
+                    const onThisBranch =
+                        this.player.onGround &&
+                        Math.abs(this.player.y - branch.y) < 4 &&
+                        this.player.x >= branch.x &&
+                        this.player.x <= branch.x + branch.width;
+                    if (onThisBranch) {
+                        branch.checkpointClaimed = true;
+                        this.bonusScore += 150;
+                    }
+                }
+            }
 
             // Update unstable branches (shake -> crack -> collapse)
             for (const branch of this.branches) {
@@ -775,8 +841,8 @@ class TreeClimberGame {
             const climbed = Math.max(0, Math.floor((this.startY - this.player.y) / 4));
             if (climbed > this.maxHeightClimbed) {
                 this.maxHeightClimbed = climbed;
-                this.score = climbed * 10;
             }
+            this.score = this.maxHeightClimbed * 10 + this.bonusScore;
 
             if (this.currentLevel === 1) {
                 this.cameraY = 0;
@@ -790,10 +856,11 @@ class TreeClimberGame {
             // Fall below visible camera view -> lose a life or Game Over
             if (this.cameraY < -50 && this.player.y > this.cameraY + this.height + 60) {
                 this.lives -= 1;
+                this.failedAttempts += 1;
                 if (this.lives <= 0) {
                     this.updateHUD();
                     if (this.ui.gameoverStats) {
-                        this.ui.gameoverStats.textContent = `Score: ${this.score} · Height: ${this.maxHeightClimbed}m`;
+                        this.ui.gameoverStats.textContent = `Score: ${this.score} · Height: ${this.maxHeightClimbed}m · Failed Attempts: ${this.failedAttempts}`;
                     }
                     this.setGameState("GAMEOVER");
                     return;
@@ -816,10 +883,13 @@ class TreeClimberGame {
                 const dx = this.player.x - this.finishPoint.x;
                 const dy = (this.player.y - this.player.height * 0.5) - (this.finishPoint.y - 18);
                 if (Math.hypot(dx, dy) <= this.finishPoint.radius + 16) {
-                    this.score = Math.max(this.score, 1000);
+                    const completionBonus = 500;
+                    this.bonusScore += completionBonus;
+                    this.score += completionBonus;
+                    this.saveLevelScore(this.currentLevel, this.score);
                     this.updateHUD();
                     if (this.ui.victoryStats) {
-                        this.ui.victoryStats.textContent = `Score: ${this.score} · Time: ${this.formatTime(this.playTime)}`;
+                        this.ui.victoryStats.textContent = `Score: ${this.score} (+${completionBonus} Bonus) · Time: ${this.formatTime(this.playTime)}`;
                     }
                     this.setGameState("VICTORY");
                     return;
@@ -827,9 +897,13 @@ class TreeClimberGame {
             } else {
                 const target = this.levelTargets[this.currentLevel] || 400;
                 if (this.maxHeightClimbed >= target) {
+                    const completionBonus = 500;
+                    this.bonusScore += completionBonus;
+                    this.score += completionBonus;
+                    this.saveLevelScore(this.currentLevel, this.score);
                     this.updateHUD();
                     if (this.ui.victoryStats) {
-                        this.ui.victoryStats.textContent = `Score: ${this.score} · Time: ${this.formatTime(this.playTime)}`;
+                        this.ui.victoryStats.textContent = `Score: ${this.score} (+${completionBonus} Bonus) · Time: ${this.formatTime(this.playTime)}`;
                     }
                     this.setGameState("VICTORY");
                     return;
