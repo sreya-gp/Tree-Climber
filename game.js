@@ -432,6 +432,7 @@ class TreeClimberGame {
         this.bonusScore = 0;
         this.lives = 3;
         this.failedAttempts = 0;
+        this.obstaclesAvoided = 0;
         this.playTime = 0;
         this.countdownTime = 90;
         this.startY = 0;
@@ -580,6 +581,7 @@ class TreeClimberGame {
         this.score = 0;
         this.bonusScore = 0;
         this.lives = 3;
+        this.obstaclesAvoided = 0;
         this.playTime = 0;
         this.countdownTime = level === 1 ? 0 : 90 + (level - 2) * 30;
         this.maxHeightClimbed = 0;
@@ -1057,18 +1059,20 @@ class TreeClimberGame {
                         }
 
                         if (h.y > this.cameraY + this.height + 60) {
+                            this.obstaclesAvoided += 1;
                             this.fallingHazards.splice(i, 1);
                         }
                     }
                 }
             }
 
-            // Track climbing height & score
+            // Track climbing height & level-specific score
             const climbed = Math.max(0, Math.floor((this.startY - this.player.y) / 4));
             if (climbed > this.maxHeightClimbed) {
                 this.maxHeightClimbed = climbed;
             }
-            this.score = this.maxHeightClimbed * 10 + this.bonusScore;
+            const pointsPerMeter = this.currentLevel === 1 ? 10 : (this.currentLevel === 2 ? 15 : 20);
+            this.score = this.maxHeightClimbed * pointsPerMeter + this.bonusScore;
 
             if (this.currentLevel === 1) {
                 this.cameraY = 0;
@@ -1124,14 +1128,16 @@ class TreeClimberGame {
             } else {
                 const target = this.levelTargets[this.currentLevel] || 400;
                 if (this.maxHeightClimbed >= target) {
-                    const completionBonus = 500;
-                    this.bonusScore += completionBonus;
-                    this.score += completionBonus;
+                    const completionBonus = this.currentLevel === 2 ? 750 : 1000;
+                    const timeBonus = Math.max(0, Math.floor(this.countdownTime)) * 15;
+                    this.bonusScore += completionBonus + timeBonus;
+                    this.score += completionBonus + timeBonus;
                     this.saveLevelScore(this.currentLevel, this.score);
                     this.unlockNextLevel();
                     this.updateHUD();
                     if (this.ui.victoryStats) {
-                        this.ui.victoryStats.textContent = `Score: ${this.score} (+${completionBonus} Bonus) · Time: ${this.formatTime(this.playTime)}`;
+                        this.ui.victoryStats.textContent =
+                            `Score: ${this.score} (+${timeBonus} Time Bonus) · Obstacles Avoided: ${this.obstaclesAvoided}`;
                     }
                     this.setGameState("VICTORY");
                     return;
