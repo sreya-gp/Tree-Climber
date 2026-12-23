@@ -2,6 +2,76 @@
  * Tree Climber - Forest Environment & Player Character
  */
 
+class SoundFX {
+    constructor() {
+        this.ctx = null;
+    }
+
+    ensureContext() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                this.ctx = new AudioCtx();
+            }
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+    }
+
+    playCreak() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.18);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.2);
+    }
+
+    playCollapse() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.3);
+    }
+
+    playJump() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(260, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.12);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+    }
+}
+
 class Player {
     constructor(game) {
         this.game = game;
@@ -102,6 +172,7 @@ class Player {
             if (input.jumpPressed && this.onGround) {
                 this.vy = this.jumpForce;
                 this.onGround = false;
+                this.game.sfx.playJump();
             }
 
             // Apply gravity
@@ -154,6 +225,7 @@ class Player {
 
                     if (branch.type === "unstable" && branch.state === "intact") {
                         branch.state = "shaking";
+                        this.game.sfx.playCreak();
                     }
                     break;
                 }
@@ -388,6 +460,7 @@ class TreeClimberGame {
         };
 
         this.player = new Player(this);
+        this.sfx = new SoundFX();
 
         this.handleResize = this.handleResize.bind(this);
         this.handleKeyDown = this.handleKeyDown.bind(this);
@@ -688,8 +761,9 @@ class TreeClimberGame {
                 if (branch.type !== "unstable") continue;
                 if (branch.state === "shaking") {
                     branch.shakeTimer += dt;
-                    if (branch.shakeTimer >= 0.75) {
+                    if (branch.shakeTimer >= 1.25) {
                         branch.state = "collapsed";
+                        this.sfx.playCollapse();
                     }
                 } else if (branch.state === "collapsed" && branch.collapseAlpha > 0) {
                     branch.collapseY += 260 * dt;
@@ -1019,8 +1093,24 @@ class TreeClimberGame {
                 ctx.fill();
 
                 const crackProgress = branch.state === "shaking"
-                    ? Math.min(1, branch.shakeTimer / 0.75)
+                    ? Math.min(1, branch.shakeTimer / 1.25)
                     : 0.25;
+
+                // Pulsing warning glow & icon when shaking
+                if (branch.state === "shaking") {
+                    const pulse = 0.4 + Math.abs(Math.sin(this.elapsedTime * 14)) * 0.5;
+                    ctx.strokeStyle = `rgba(255, 110, 64, ${pulse})`;
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.roundRect(bx - 2, by - 2, branch.width + 4, 22, 9);
+                    ctx.stroke();
+
+                    ctx.fillStyle = `rgba(255, 138, 101, ${0.7 + pulse * 0.3})`;
+                    ctx.font = "bold 16px system-ui, sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.fillText("!", bx + branch.width * 0.5, by - 8 - Math.abs(Math.sin(this.elapsedTime * 10)) * 4);
+                }
+
                 ctx.strokeStyle = `rgba(36, 18, 8, ${0.45 + crackProgress * 0.5})`;
                 ctx.lineWidth = 1.5 + crackProgress * 1.5;
 
