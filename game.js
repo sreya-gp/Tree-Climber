@@ -462,7 +462,10 @@ class TreeClimberGame {
         this.squirrels = [];
         this.vines = [];
         this.fallingHazards = [];
+        this.birds = [];
+        this.snakes = [];
         this.hazardSpawnTimer = 2.2;
+        this.birdSpawnTimer = 2.8;
         this.fallingHazards = [];
         this.hazardSpawnTimer = 2.2;
         this.finishPoint = null;
@@ -754,7 +757,10 @@ class TreeClimberGame {
         this.squirrels = [];
         this.vines = [];
         this.fallingHazards = [];
+        this.birds = [];
+        this.snakes = [];
         this.hazardSpawnTimer = 2.2;
+        this.birdSpawnTimer = 2.8;
 
         if (this.currentLevel === 1) {
             const topY = 105;
@@ -859,12 +865,24 @@ class TreeClimberGame {
 
             // Spawn a squirrel on select stable, non-moving, non-disappearing branches in Level 2+
             if (this.currentLevel >= 2 && motionType === "none" && !disappearing && type === "stable" && this.branches.length % 3 === 0) {
+                const aggressive = this.currentLevel === 3;
                 this.squirrels.push({
                     branch,
                     x: branch.x + branch.width * 0.5,
                     y: branch.y,
                     dir: Math.random() < 0.5 ? 1 : -1,
-                    speed: 65 + Math.random() * 35
+                    speed: aggressive ? 105 + Math.random() * 30 : 65 + Math.random() * 35,
+                    aggressive
+                });
+            }
+
+            // Spawn a snake resting on select branches in Level 3
+            if (this.currentLevel === 3 && motionType === "none" && !disappearing && type === "stable" && this.branches.length % 4 === 1) {
+                this.snakes.push({
+                    branch,
+                    x: branch.x + branch.width * 0.5,
+                    y: branch.y,
+                    phase: Math.random() * Math.PI * 2
                 });
             }
 
@@ -1000,7 +1018,11 @@ class TreeClimberGame {
                     const dx = this.player.x - sq.x;
                     const dy = (this.player.y - 22) - (sq.y - 10);
                     if (Math.hypot(dx, dy) < 26) {
-                        this.applyPlayerKnockback(dx >= 0 ? 1 : -1);
+                        if (sq.aggressive) {
+                            this.damagePlayer(dx >= 0 ? 1 : -1);
+                        } else {
+                            this.applyPlayerKnockback(dx >= 0 ? 1 : -1);
+                        }
                     }
                 }
             }
@@ -1066,6 +1088,58 @@ class TreeClimberGame {
                         if (h.y > this.cameraY + this.height + 60) {
                             this.obstaclesAvoided += 1;
                             this.fallingHazards.splice(i, 1);
+                        }
+                    }
+                }
+            }
+
+            // Update Level 3 wildlife hazards (flying birds & resting snakes)
+            if (this.currentLevel === 3) {
+                this.birdSpawnTimer -= dt;
+                if (this.birdSpawnTimer <= 0) {
+                    this.birdSpawnTimer = 2.6 + Math.random() * 1.8;
+                    const fromLeft = Math.random() < 0.5;
+                    this.birds.push({
+                        x: fromLeft ? 24 : this.width - 24,
+                        y: this.cameraY + 90 + Math.random() * (this.height - 200),
+                        dir: fromLeft ? 1 : -1,
+                        speed: 210 + Math.random() * 70,
+                        state: "warning", // warning | flying
+                        warningTimer: 0.75
+                    });
+                }
+
+                for (let i = this.birds.length - 1; i >= 0; i--) {
+                    const b = this.birds[i];
+                    if (b.state === "warning") {
+                        b.warningTimer -= dt;
+                        if (b.warningTimer <= 0) {
+                            b.state = "flying";
+                            b.x = b.dir === 1 ? -20 : this.width + 20;
+                        }
+                    } else {
+                        b.x += b.dir * b.speed * dt;
+                        if (this.player.knockbackTimer <= 0) {
+                            const dx = this.player.x - b.x;
+                            const dy = (this.player.y - 26) - b.y;
+                            if (Math.hypot(dx, dy) < 26) {
+                                this.damagePlayer(b.dir);
+                            }
+                        }
+                        if (b.x < -50 || b.x > this.width + 50) {
+                            this.obstaclesAvoided += 1;
+                            this.birds.splice(i, 1);
+                        }
+                    }
+                }
+
+                for (const snake of this.snakes) {
+                    if (snake.branch.state === "collapsed") continue;
+                    if (this.player.knockbackTimer <= 0) {
+                        const dx = this.player.x - snake.x;
+                        const dy = (this.player.y - 16) - (snake.y - 8);
+                        if (Math.hypot(dx, dy) < 24) {
+                            this.damagePlayer(dx >= 0 ? 1 : -1);
                         }
                     }
                 }
@@ -1185,6 +1259,23 @@ class TreeClimberGame {
         this.sfx.playCreak();
     }
 
+    damagePlayer(dir) {
+        this.lives -= 1;
+        this.failedAttempts += 1;
+        this.applyPlayerKnockback(dir);
+        this.player.knockbackTimer = 1.1;
+        this.sfx.playCollapse();
+        this.updateHUD();
+
+        if (this.lives <= 0) {
+            if (this.ui.gameoverStats) {
+                this.ui.gameoverStats.textContent =
+                    `Score: ${this.score} · Height: ${this.maxHeightClimbed}m · Failed Attempts: ${this.failedAttempts}`;
+            }
+            this.setGameState("GAMEOVER");
+        }
+    }
+
     render() {
         const ctx = this.ctx;
         const groundY = this.getGroundY();
@@ -1200,6 +1291,8 @@ class TreeClimberGame {
         this.drawBranches(ctx);
         this.drawVines(ctx);
         this.drawSquirrels(ctx);
+        this.drawSnakes(ctx);
+        this.drawBirds(ctx);
         this.drawFallingHazards(ctx);
         this.drawFinishPoint(ctx);
         this.drawGroundAndFoliage(ctx, groundY);
@@ -1563,6 +1656,91 @@ class TreeClimberGame {
             ctx.arc(9, -15, 1.3, 0, Math.PI * 2);
             ctx.fill();
 
+            ctx.restore();
+        }
+    }
+
+    drawSnakes(ctx) {
+        for (const snake of this.snakes) {
+            if (snake.branch.state === "collapsed") continue;
+            ctx.save();
+            const sway = Math.sin(this.elapsedTime * 4 + snake.phase) * 3;
+            ctx.translate(snake.x, snake.y);
+
+            // Coiled body
+            ctx.fillStyle = "#4a7c36";
+            ctx.beginPath();
+            ctx.ellipse(0, -4, 13, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Raised head
+            ctx.strokeStyle = "#5c9442";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(6, -5);
+            ctx.quadraticCurveTo(10, -14, 7 + sway * 0.4, -17);
+            ctx.stroke();
+
+            ctx.fillStyle = "#7cb342";
+            ctx.beginPath();
+            ctx.arc(7 + sway * 0.4, -17, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Flickering tongue
+            if (Math.sin(this.elapsedTime * 8 + snake.phase) > 0.3) {
+                ctx.strokeStyle = "#ff5252";
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(10 + sway * 0.4, -17);
+                ctx.lineTo(15 + sway * 0.4, -18);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+    }
+
+    drawBirds(ctx) {
+        for (const b of this.birds) {
+            ctx.save();
+            if (b.state === "warning") {
+                const pulse = 0.5 + Math.abs(Math.sin(this.elapsedTime * 16)) * 0.5;
+                ctx.fillStyle = `rgba(255, 82, 82, ${0.7 + pulse * 0.3})`;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "bold 14px system-ui, sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText("!", b.x, b.y);
+            } else {
+                ctx.translate(b.x, b.y);
+                ctx.scale(b.dir, 1);
+                const wingY = Math.sin(this.elapsedTime * 16) * 8;
+
+                // Body
+                ctx.fillStyle = "#37474f";
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 13, 7, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Wing
+                ctx.strokeStyle = "#263238";
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(-4, 0);
+                ctx.lineTo(2, -10 + wingY);
+                ctx.stroke();
+
+                // Beak
+                ctx.fillStyle = "#ffb300";
+                ctx.beginPath();
+                ctx.moveTo(12, -2);
+                ctx.lineTo(19, 0);
+                ctx.lineTo(12, 2);
+                ctx.closePath();
+                ctx.fill();
+            }
             ctx.restore();
         }
     }
