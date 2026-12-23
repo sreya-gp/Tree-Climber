@@ -460,6 +460,10 @@ class TreeClimberGame {
         this.branches = [];
         this.squirrels = [];
         this.vines = [];
+        this.fallingHazards = [];
+        this.hazardSpawnTimer = 2.2;
+        this.fallingHazards = [];
+        this.hazardSpawnTimer = 2.2;
         this.finishPoint = null;
 
         this.input = {
@@ -747,6 +751,8 @@ class TreeClimberGame {
         const trunk = this.getTrunkBounds();
         this.squirrels = [];
         this.vines = [];
+        this.fallingHazards = [];
+        this.hazardSpawnTimer = 2.2;
 
         if (this.currentLevel === 1) {
             const topY = 105;
@@ -971,6 +977,56 @@ class TreeClimberGame {
                 }
             }
 
+            // Update falling hazards (coconuts & wooden debris) in Level 2+
+            if (this.currentLevel >= 2) {
+                this.hazardSpawnTimer -= dt;
+                if (this.hazardSpawnTimer <= 0) {
+                    this.hazardSpawnTimer = 1.8 + Math.random() * 1.8;
+                    const margin = 60;
+                    const x = margin + Math.random() * Math.max(40, this.width - margin * 2);
+                    this.fallingHazards.push({
+                        x,
+                        y: this.cameraY + 26,
+                        vy: 0,
+                        rot: 0,
+                        rotSpeed: (Math.random() - 0.5) * 6,
+                        kind: Math.random() < 0.55 ? "coconut" : "debris",
+                        state: "warning", // warning | falling
+                        warningTimer: 0.85
+                    });
+                }
+
+                for (let i = this.fallingHazards.length - 1; i >= 0; i--) {
+                    const h = this.fallingHazards[i];
+                    if (h.state === "warning") {
+                        h.y = this.cameraY + 26;
+                        h.warningTimer -= dt;
+                        if (h.warningTimer <= 0) {
+                            h.state = "falling";
+                            h.vy = 120;
+                        }
+                    } else {
+                        h.vy = Math.min(380, h.vy + 480 * dt);
+                        h.y += h.vy * dt;
+                        h.rot += h.rotSpeed * dt;
+
+                        if (this.player.knockbackTimer <= 0) {
+                            const dx = this.player.x - h.x;
+                            const dy = (this.player.y - 26) - h.y;
+                            if (Math.hypot(dx, dy) < 25) {
+                                this.applyPlayerKnockback(dx >= 0 ? 1 : -1);
+                                this.fallingHazards.splice(i, 1);
+                                continue;
+                            }
+                        }
+
+                        if (h.y > this.cameraY + this.height + 60) {
+                            this.fallingHazards.splice(i, 1);
+                        }
+                    }
+                }
+            }
+
             // Track climbing height & score
             const climbed = Math.max(0, Math.floor((this.startY - this.player.y) / 4));
             if (climbed > this.maxHeightClimbed) {
@@ -1097,6 +1153,7 @@ class TreeClimberGame {
         this.drawBranches(ctx);
         this.drawVines(ctx);
         this.drawSquirrels(ctx);
+        this.drawFallingHazards(ctx);
         this.drawFinishPoint(ctx);
         this.drawGroundAndFoliage(ctx, groundY);
         this.player.render(ctx);
@@ -1410,6 +1467,58 @@ class TreeClimberGame {
             ctx.arc(9, -15, 1.3, 0, Math.PI * 2);
             ctx.fill();
 
+            ctx.restore();
+        }
+    }
+
+    drawFallingHazards(ctx) {
+        for (const h of this.fallingHazards) {
+            ctx.save();
+            if (h.state === "warning") {
+                const pulse = 0.5 + Math.abs(Math.sin(this.elapsedTime * 16)) * 0.5;
+                ctx.strokeStyle = `rgba(255, 110, 64, ${0.28 * pulse})`;
+                ctx.setLineDash([6, 6]);
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(h.x, h.y + 12);
+                ctx.lineTo(h.x, h.y + 180);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = `rgba(255, 138, 101, ${0.75 + pulse * 0.25})`;
+                ctx.beginPath();
+                ctx.arc(h.x, h.y, 12, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "#1b1008";
+                ctx.font = "bold 14px system-ui, sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText("!", h.x, h.y);
+            } else if (h.kind === "coconut") {
+                ctx.translate(h.x, h.y);
+                ctx.rotate(h.rot);
+                ctx.fillStyle = "#5c3317";
+                ctx.beginPath();
+                ctx.arc(0, 0, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = "#2b1608";
+                ctx.beginPath();
+                ctx.arc(-3, -3, 1.8, 0, Math.PI * 2);
+                ctx.arc(3, -3, 1.8, 0, Math.PI * 2);
+                ctx.arc(0, 2, 1.8, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.translate(h.x, h.y);
+                ctx.rotate(h.rot);
+                ctx.fillStyle = "#7a4b2a";
+                ctx.strokeStyle = "#3b2213";
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(-14, -5, 28, 10, 3);
+                ctx.fill();
+                ctx.stroke();
+            }
             ctx.restore();
         }
     }
