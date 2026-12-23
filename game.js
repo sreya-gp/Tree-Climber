@@ -103,6 +103,11 @@ class Player {
             this.x = startBranch.x + startBranch.width * 0.5;
             this.y = startBranch.y;
             this.onGround = true;
+        } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
         } else {
             this.x = this.game.width / 2;
             this.y = this.game.getGroundY();
@@ -146,6 +151,11 @@ class Player {
         } else if (moveRight && !moveLeft) {
             this.vx = Math.min(maxSpeed, this.vx + this.accel * dt);
             this.facing = 1;
+        } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
         } else {
             if (this.vx > 0) {
                 this.vx = Math.max(0, this.vx - this.friction * dt);
@@ -157,12 +167,22 @@ class Player {
         if (this.isClimbing) {
             if (!nearTrunk) {
                 this.isClimbing = false;
-            } else {
+            } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                 if (moveUp && !moveDown) {
                     this.vy = -this.climbSpeed;
                 } else if (moveDown && !moveUp) {
                     this.vy = this.climbSpeed;
-                } else {
+                } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                     this.vy = 0;
                 }
 
@@ -171,6 +191,11 @@ class Player {
                     this.vy = this.jumpForce;
                 }
             }
+        } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
         } else {
             // Jump from branch or ground
             if (input.jumpPressed && this.onGround) {
@@ -248,6 +273,11 @@ class Player {
             this.state = "climbing";
         } else if (!this.onGround) {
             this.state = this.vy < 0 ? "jumping" : "falling";
+        } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
         } else {
             this.state = "idle";
         }
@@ -430,7 +460,7 @@ class TreeClimberGame {
         this.gameState = "MENU"; // MENU | LEVEL_SELECT | PLAYING | PAUSED | GAMEOVER | VICTORY
         this.currentLevel = 1;
         this.unlockedLevel = this.loadUnlockedLevel();
-        this.levelTargets = { 1: 400, 2: 750, 3: 1100 };
+        this.levelTargets = { 1: 400, 2: 750, 3: 1100, 4: 1500 };
         this.score = 0;
         this.bonusScore = 0;
         this.health = 100;
@@ -534,7 +564,7 @@ class TreeClimberGame {
         document.getElementById("btn-menu-gameover")?.addEventListener("click", () => this.setGameState("MENU"));
 
         document.getElementById("btn-victory-next")?.addEventListener("click", () => {
-            const nextLevel = this.currentLevel < 3 ? this.currentLevel + 1 : 1;
+            const nextLevel = this.currentLevel < 4 ? this.currentLevel + 1 : 1;
             this.startGame(nextLevel);
         });
         document.getElementById("btn-victory-retry")?.addEventListener("click", () => {
@@ -853,19 +883,20 @@ class TreeClimberGame {
         while (highestY > this.cameraY - 250) {
             const isLevel2 = this.currentLevel === 2;
             const isLevel3 = this.currentLevel === 3;
+            const isLevel4 = this.currentLevel === 4;
             const nextSide = this.branches.length % 2 === 0 ? "left" : "right";
-            const gap = isLevel3
-                ? 122 + Math.random() * 24
-                : (isLevel2 ? 118 + Math.random() * 24 : 100 + Math.random() * 28);
-            const width = isLevel3
-                ? 75 + Math.random() * 27
-                : (isLevel2 ? 95 + Math.random() * 30 : 125 + Math.random() * 35);
+            const gap = isLevel4
+                ? 125 + Math.random() * 25
+                : (isLevel3 ? 122 + Math.random() * 24 : (isLevel2 ? 118 + Math.random() * 24 : 100 + Math.random() * 28));
+            const width = isLevel4
+                ? 70 + Math.random() * 25
+                : (isLevel3 ? 75 + Math.random() * 27 : (isLevel2 ? 95 + Math.random() * 30 : 125 + Math.random() * 35));
             const y = highestY - gap;
-            const offset = isLevel3 ? 8 + Math.random() * 24 : (isLevel2 ? 10 + Math.random() * 22 : 15);
+            const offset = (isLevel3 || isLevel4) ? 8 + Math.random() * 24 : (isLevel2 ? 10 + Math.random() * 22 : 15);
             const x = nextSide === "left"
                 ? trunk.left - width + offset
                 : trunk.right - offset;
-            const unstableChance = isLevel3 ? 0.65 : (isLevel2 ? 0.55 : 0.38);
+            const unstableChance = isLevel4 ? 0.7 : (isLevel3 ? 0.65 : (isLevel2 ? 0.55 : 0.38));
             const type = Math.random() < unstableChance ? "unstable" : "stable";
             const hasCheckpoint = this.branches.length % 6 === 0;
 
@@ -956,7 +987,12 @@ class TreeClimberGame {
                 if (!this.player.onGround && !this.player.isClimbing) {
                     this.player.x += this.windStrength * 65 * dt;
                 }
-            } else {
+            } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                 this.windStrength = 0;
             }
             if (this.currentLevel > 1) {
@@ -1068,7 +1104,12 @@ class TreeClimberGame {
                     if (Math.hypot(dx, dy) < 26) {
                         if (sq.aggressive) {
                             this.damagePlayer(dx >= 0 ? 1 : -1);
-                        } else {
+                        } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                             this.applyPlayerKnockback(dx >= 0 ? 1 : -1);
                         }
                     }
@@ -1118,7 +1159,12 @@ class TreeClimberGame {
                             h.state = "falling";
                             h.vy = 120;
                         }
-                    } else {
+                    } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                         h.vy = Math.min(380, h.vy + 480 * dt);
                         h.y += h.vy * dt;
                         h.rot += h.rotSpeed * dt;
@@ -1165,7 +1211,12 @@ class TreeClimberGame {
                             b.state = "flying";
                             b.x = b.dir === 1 ? -20 : this.width + 20;
                         }
-                    } else {
+                    } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                         b.x += b.dir * b.speed * dt;
                         if (this.player.knockbackTimer <= 0) {
                             const dx = this.player.x - b.x;
@@ -1216,7 +1267,12 @@ class TreeClimberGame {
 
             if (this.currentLevel === 1) {
                 this.cameraY = 0;
-            } else {
+            } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                 // Smooth camera follow for upward climbing progression
                 const targetCameraY = Math.min(0, this.player.y - this.height * 0.48);
                 this.cameraY += (targetCameraY - this.cameraY) * Math.min(1, dt * 6);
@@ -1265,7 +1321,12 @@ class TreeClimberGame {
                     this.setGameState("VICTORY");
                     return;
                 }
-            } else {
+            } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                 const target = this.levelTargets[this.currentLevel] || 400;
                 if (this.maxHeightClimbed >= target) {
                     const completionBonus = this.currentLevel === 2 ? 750 : 1200;
@@ -1469,6 +1530,11 @@ class TreeClimberGame {
             skyGrad.addColorStop(0.45, "#142e21");
             skyGrad.addColorStop(0.85, "#1e422e");
             skyGrad.addColorStop(1, "#2a573b");
+        } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
         } else {
             skyGrad.addColorStop(0, "#193c2b");
             skyGrad.addColorStop(0.45, "#2b5c3b");
@@ -1491,6 +1557,38 @@ class TreeClimberGame {
 
         ctx.fillStyle = sunGlow;
         ctx.fillRect(0, 0, this.width, groundY);
+
+        if (this.currentLevel === 4) {
+            this.drawSummitBackdrop(ctx, groundY);
+        }
+    }
+
+    drawSummitBackdrop(ctx, groundY) {
+        // Distant mountain silhouettes
+        ctx.fillStyle = "rgba(26, 38, 66, 0.55)";
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.lineTo(this.width * 0.18, groundY - 190);
+        ctx.lineTo(this.width * 0.36, groundY - 95);
+        ctx.lineTo(this.width * 0.55, groundY - 230);
+        ctx.lineTo(this.width * 0.76, groundY - 110);
+        ctx.lineTo(this.width * 0.92, groundY - 200);
+        ctx.lineTo(this.width, groundY - 130);
+        ctx.lineTo(this.width, groundY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Drifting high-altitude clouds
+        ctx.fillStyle = "rgba(255, 245, 235, 0.24)";
+        for (let i = 0; i < 5; i++) {
+            const cx = ((this.elapsedTime * (10 + i * 3) + i * 240) % (this.width + 180)) - 90;
+            const cy = 70 + i * 55;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+            ctx.arc(cx + 26, cy - 8, 22, 0, Math.PI * 2);
+            ctx.arc(cx + 48, cy + 2, 24, 0, Math.PI * 2);
+            ctx.fill();
+        }
     }
 
     drawDistantForest(ctx, groundY) {
@@ -1658,7 +1756,12 @@ class TreeClimberGame {
             if (branch.type === "unstable") {
                 grad.addColorStop(0, "#9c6b3b");
                 grad.addColorStop(1, "#5e3819");
-            } else {
+            } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                 grad.addColorStop(0, "#6d4429");
                 grad.addColorStop(1, "#3b2213");
             }
@@ -1706,7 +1809,12 @@ class TreeClimberGame {
                 ctx.lineTo(midX + 8, by + 9);
                 ctx.lineTo(midX + 15, by + 17);
                 ctx.stroke();
-            } else {
+            } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                 // Lush mossy top strip on stable branches
                 ctx.fillStyle = "#53943c";
                 ctx.beginPath();
@@ -1853,7 +1961,12 @@ class TreeClimberGame {
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
                 ctx.fillText("!", b.x, b.y);
-            } else {
+            } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                 ctx.translate(b.x, b.y);
                 ctx.scale(b.dir, 1);
                 const wingY = Math.sin(this.elapsedTime * 16) * 8;
@@ -1922,7 +2035,12 @@ class TreeClimberGame {
                 ctx.arc(3, -3, 1.8, 0, Math.PI * 2);
                 ctx.arc(0, 2, 1.8, 0, Math.PI * 2);
                 ctx.fill();
-            } else {
+            } else if (this.currentLevel === 4) {
+            skyGrad.addColorStop(0, "#13294b");
+            skyGrad.addColorStop(0.42, "#2c5282");
+            skyGrad.addColorStop(0.78, "#d97757");
+            skyGrad.addColorStop(1, "#f6ad55");
+        } else {
                 ctx.translate(h.x, h.y);
                 ctx.rotate(h.rot);
                 ctx.fillStyle = "#7a4b2a";
