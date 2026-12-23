@@ -798,16 +798,20 @@ class TreeClimberGame {
             : this.getGroundY();
 
         while (highestY > this.cameraY - 250) {
+            const isLevel2 = this.currentLevel === 2;
             const nextSide = this.branches.length % 2 === 0 ? "left" : "right";
-            const gap = 100 + Math.random() * 28;
-            const width = 125 + Math.random() * 35;
+            const gap = isLevel2 ? 112 + Math.random() * 26 : 100 + Math.random() * 28;
+            const width = isLevel2 ? 95 + Math.random() * 30 : 125 + Math.random() * 35;
             const y = highestY - gap;
+            const offset = isLevel2 ? 10 + Math.random() * 22 : 15;
             const x = nextSide === "left"
-                ? trunk.left - width + 15
-                : trunk.right - 15;
-            const type = Math.random() < 0.38 ? "unstable" : "stable";
+                ? trunk.left - width + offset
+                : trunk.right - offset;
+            const unstableChance = isLevel2 ? 0.55 : 0.38;
+            const type = Math.random() < unstableChance ? "unstable" : "stable";
+            const hasCheckpoint = this.branches.length % 6 === 0;
 
-            this.branches.push(this.createBranch(x, y, width, nextSide, type));
+            this.branches.push(this.createBranch(x, y, width, nextSide, type, hasCheckpoint));
             highestY = y;
         }
     }
