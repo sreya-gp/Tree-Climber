@@ -908,7 +908,9 @@ class TreeClimberGame {
                 else if (mod === 5) motionType = "swing";
             }
             const disappearing = this.currentLevel >= 2 && type === "stable" && motionType === "none" && this.branches.length % 6 === 3;
-            const collapseDelay = isLevel2 ? 0.85 + Math.random() * 0.6 : 1.25;
+            const collapseDelay = isLevel4
+                ? 0.65 + Math.random() * 0.35
+                : (isLevel2 ? 0.85 + Math.random() * 0.6 : 1.25);
 
             const branch = this.createBranch(x, y, width, nextSide, type, hasCheckpoint, motionType, disappearing, collapseDelay);
             this.branches.push(branch);
@@ -978,7 +980,7 @@ class TreeClimberGame {
                 if (this.windTimer <= 0) {
                     this.windTimer = 4.5 + Math.random() * 3.5;
                     const dir = Math.random() < 0.5 ? -1 : 1;
-                    const maxForce = this.currentLevel === 3 ? 1.0 : 0.55;
+                    const maxForce = this.currentLevel === 4 ? 1.15 : (this.currentLevel === 3 ? 1.0 : 0.55);
                     this.windTarget = Math.random() < 0.3 ? 0 : dir * maxForce;
                 }
                 this.windStrength += (this.windTarget - this.windStrength) * Math.min(1, dt * 1.8);
@@ -1135,7 +1137,9 @@ class TreeClimberGame {
             if (this.currentLevel >= 2) {
                 this.hazardSpawnTimer -= dt;
                 if (this.hazardSpawnTimer <= 0) {
-                    this.hazardSpawnTimer = 1.8 + Math.random() * 1.8;
+                    this.hazardSpawnTimer = this.currentLevel === 4
+                        ? 1.4 + Math.random() * 1.2
+                        : 1.8 + Math.random() * 1.8;
                     const margin = 60;
                     const x = margin + Math.random() * Math.max(40, this.width - margin * 2);
                     this.fallingHazards.push({
@@ -1187,11 +1191,13 @@ class TreeClimberGame {
                 }
             }
 
-            // Update Level 3 wildlife hazards (flying birds & resting snakes)
-            if (this.currentLevel === 3) {
+            // Update Level 3 & 4 wildlife hazards (flying birds & resting snakes)
+            if (this.currentLevel >= 3) {
                 this.birdSpawnTimer -= dt;
                 if (this.birdSpawnTimer <= 0) {
-                    this.birdSpawnTimer = 2.6 + Math.random() * 1.8;
+                    this.birdSpawnTimer = this.currentLevel === 4
+                        ? 2.0 + Math.random() * 1.4
+                        : 2.6 + Math.random() * 1.8;
                     const fromLeft = Math.random() < 0.5;
                     this.birds.push({
                         x: fromLeft ? 24 : this.width - 24,
