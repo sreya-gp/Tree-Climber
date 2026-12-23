@@ -1,6 +1,313 @@
 /**
- * Tree Climber - Forest Environment & Core Game Loop
+ * Tree Climber - Forest Environment & Player Character
  */
+
+class Player {
+    constructor(game) {
+        this.game = game;
+        this.width = 38;
+        this.height = 54;
+        this.x = 0;
+        this.y = 0;
+        this.vx = 0;
+        this.vy = 0;
+
+        this.speed = 240;
+        this.climbSpeed = 170;
+        this.jumpForce = -520;
+        this.gravity = 1250;
+
+        this.facing = 1; // 1 = right, -1 = left
+        this.onGround = false;
+        this.isClimbing = false;
+        this.state = "idle"; // idle | climbing | jumping | falling
+        this.animTime = 0;
+    }
+
+    placeOnStartBranch(branches) {
+        const startBranch = branches[0];
+        if (startBranch) {
+            this.x = startBranch.x + startBranch.width * 0.5;
+            this.y = startBranch.y;
+            this.onGround = true;
+        } else {
+            this.x = this.game.width / 2;
+            this.y = this.game.getGroundY();
+            this.onGround = true;
+        }
+        this.vx = 0;
+        this.vy = 0;
+        this.isClimbing = false;
+        this.state = "idle";
+    }
+
+    update(dt, input, branches, trunkBounds, groundY) {
+        this.animTime += dt;
+
+        const moveLeft = input.left;
+        const moveRight = input.right;
+        const moveUp = input.up;
+        const moveDown = input.down;
+
+        const nearTrunk =
+            this.x >= trunkBounds.left - 12 &&
+            this.x <= trunkBounds.right + 12;
+
+        // Enter climbing state when pressing up/down near the central trunk
+        if (nearTrunk && (moveUp || moveDown) && !this.isClimbing) {
+            if (moveUp || !this.onGround) {
+                this.isClimbing = true;
+                this.onGround = false;
+                this.vy = 0;
+            }
+        }
+
+        // Horizontal movement
+        if (moveLeft && !moveRight) {
+            this.vx = -this.speed * (this.isClimbing ? 0.55 : 1);
+            this.facing = -1;
+        } else if (moveRight && !moveLeft) {
+            this.vx = this.speed * (this.isClimbing ? 0.55 : 1);
+            this.facing = 1;
+        } else {
+            this.vx = 0;
+        }
+
+        if (this.isClimbing) {
+            if (!nearTrunk) {
+                this.isClimbing = false;
+            } else {
+                if (moveUp && !moveDown) {
+                    this.vy = -this.climbSpeed;
+                } else if (moveDown && !moveUp) {
+                    this.vy = this.climbSpeed;
+                } else {
+                    this.vy = 0;
+                }
+
+                if (input.jumpPressed) {
+                    this.isClimbing = false;
+                    this.vy = this.jumpForce;
+                }
+            }
+        } else {
+            // Jump from branch or ground
+            if (input.jumpPressed && this.onGround) {
+                this.vy = this.jumpForce;
+                this.onGround = false;
+            }
+
+            // Apply gravity
+            this.vy += this.gravity * dt;
+        }
+
+        const prevY = this.y;
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+
+        // Horizontal screen collision boundaries
+        const halfW = this.width / 2;
+        if (this.x < halfW) {
+            this.x = halfW;
+        } else if (this.x > this.game.width - halfW) {
+            this.x = this.game.width - halfW;
+        }
+
+        // Top boundary
+        if (this.y < this.height + 10) {
+            this.y = this.height + 10;
+            if (this.vy < 0) this.vy = 0;
+        }
+
+        // Branch & ground collision when not climbing
+        this.onGround = false;
+        if (!this.isClimbing && this.vy >= 0) {
+            for (const branch of branches) {
+                const withinX =
+                    this.x + halfW * 0.6 >= branch.x &&
+                    this.x - halfW * 0.6 <= branch.x + branch.width;
+                const crossedTop = prevY <= branch.y + 6 && this.y >= branch.y;
+
+                if (withinX && crossedTop) {
+                    this.y = branch.y;
+                    this.vy = 0;
+                    this.onGround = true;
+                    break;
+                }
+            }
+        }
+
+        if (this.y >= groundY) {
+            this.y = groundY;
+            this.vy = 0;
+            this.onGround = true;
+            this.isClimbing = false;
+        }
+
+        // Determine animation state
+        if (this.isClimbing) {
+            this.state = "climbing";
+        } else if (!this.onGround) {
+            this.state = this.vy < 0 ? "jumping" : "falling";
+        } else {
+            this.state = "idle";
+        }
+    }
+
+    render(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.scale(this.facing, 1);
+
+        const t = this.animTime;
+        const isMoving = Math.abs(this.vx) > 5;
+        const isClimbingMoving = this.state === "climbing" && (Math.abs(this.vy) > 5 || isMoving);
+
+        let bodyBob = 0;
+        let leftArmAngle = 0.25;
+        let rightArmAngle = -0.25;
+        let leftLegOffset = 0;
+        let rightLegOffset = 0;
+
+        if (this.state === "idle") {
+            bodyBob = Math.sin(t * 3.2) * 1.8;
+            if (isMoving) {
+                leftLegOffset = Math.sin(t * 14) * 5;
+                rightLegOffset = -Math.sin(t * 14) * 5;
+                leftArmAngle = Math.sin(t * 14) * 0.45;
+                rightArmAngle = -Math.sin(t * 14) * 0.45;
+            }
+        } else if (this.state === "climbing") {
+            const cycle = isClimbingMoving ? t * 10 : 0;
+            bodyBob = Math.sin(cycle) * 2;
+            leftArmAngle = -2.2 + Math.sin(cycle) * 0.55;
+            rightArmAngle = -2.2 - Math.sin(cycle) * 0.55;
+            leftLegOffset = Math.sin(cycle) * 6;
+            rightLegOffset = -Math.sin(cycle) * 6;
+        } else if (this.state === "jumping") {
+            bodyBob = -2;
+            leftArmAngle = -2.5;
+            rightArmAngle = -2.1;
+            leftLegOffset = -4;
+            rightLegOffset = 2;
+        } else if (this.state === "falling") {
+            bodyBob = Math.sin(t * 12) * 1.5;
+            leftArmAngle = -2.7 + Math.sin(t * 14) * 0.2;
+            rightArmAngle = -2.7 - Math.sin(t * 14) * 0.2;
+            leftLegOffset = Math.sin(t * 14) * 4;
+            rightLegOffset = -Math.sin(t * 14) * 4;
+        }
+
+        // Ground/branch contact shadow
+        if (this.onGround) {
+            ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 16, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.translate(0, bodyBob);
+
+        // Backpack
+        ctx.fillStyle = "#8c5828";
+        ctx.strokeStyle = "#4a2c11";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-16, -38, 12, 20, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Legs & Boots
+        ctx.fillStyle = "#334e68";
+        ctx.fillRect(-9, -18 + leftLegOffset, 7, 13);
+        ctx.fillRect(2, -18 + rightLegOffset, 7, 13);
+
+        ctx.fillStyle = "#5c3317";
+        ctx.beginPath();
+        ctx.roundRect(-10, -7 + leftLegOffset, 9, 7, 2);
+        ctx.roundRect(2, -7 + rightLegOffset, 9, 7, 2);
+        ctx.fill();
+
+        // Explorer Tunic (Torso)
+        ctx.fillStyle = "#4f9d45";
+        ctx.strokeStyle = "#244d1f";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-11, -38, 22, 22, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Belt
+        ctx.fillStyle = "#6e3f1d";
+        ctx.fillRect(-11, -22, 22, 4);
+        ctx.fillStyle = "#f2c94c";
+        ctx.fillRect(-2, -22, 5, 4);
+
+        // Left Arm
+        this.drawArm(ctx, -10, -34, leftArmAngle);
+
+        // Head
+        ctx.fillStyle = "#f7cba4";
+        ctx.strokeStyle = "#7a4f2b";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, -47, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Eyes
+        ctx.fillStyle = "#1f2933";
+        ctx.beginPath();
+        ctx.arc(4, -48, 1.8, 0, Math.PI * 2);
+        ctx.arc(9, -48, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Smile
+        ctx.strokeStyle = "#7a4f2b";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(6, -44, 3, 0.1, Math.PI - 0.2);
+        ctx.stroke();
+
+        // Explorer Cap / Bandana
+        ctx.fillStyle = "#d9534f";
+        ctx.beginPath();
+        ctx.arc(0, -50, 11.5, Math.PI, 0);
+        ctx.fill();
+        ctx.fillRect(-12, -52, 24, 4);
+
+        // Leaf feather on cap
+        ctx.fillStyle = "#8bc34a";
+        ctx.beginPath();
+        ctx.ellipse(-6, -57, 6, 3, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Right Arm (in front)
+        this.drawArm(ctx, 10, -34, rightArmAngle);
+
+        ctx.restore();
+    }
+
+    drawArm(ctx, x, y, angle) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = "#4f9d45";
+        ctx.strokeStyle = "#244d1f";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-3, 0, 6, 15, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // Glove
+        ctx.fillStyle = "#e0a96d";
+        ctx.beginPath();
+        ctx.arc(0, 16, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
 
 class TreeClimberGame {
     constructor(canvasId) {
@@ -21,19 +328,66 @@ class TreeClimberGame {
         this.motes = [];
         this.bgTrees = [];
         this.sideTrees = [];
+        this.branches = [];
+
+        this.input = {
+            left: false,
+            right: false,
+            up: false,
+            down: false,
+            jumpPressed: false
+        };
+
+        this.player = new Player(this);
 
         this.handleResize = this.handleResize.bind(this);
+        this.handleKeyDown = this.handleKeyDown.bind(this);
+        this.handleKeyUp = this.handleKeyUp.bind(this);
         this.gameLoop = this.gameLoop.bind(this);
     }
 
     init() {
         this.handleResize();
         this.initEnvironment();
+        this.player.placeOnStartBranch(this.branches);
+
         window.addEventListener("resize", this.handleResize);
+        window.addEventListener("keydown", this.handleKeyDown);
+        window.addEventListener("keyup", this.handleKeyUp);
 
         this.isRunning = true;
         this.lastTime = performance.now();
         requestAnimationFrame(this.gameLoop);
+    }
+
+    getGroundY() {
+        return this.height - Math.max(64, Math.floor(this.height * 0.11));
+    }
+
+    getTrunkBounds() {
+        const trunkWidth = Math.min(180, Math.max(115, this.width * 0.16));
+        const cx = this.width / 2;
+        return {
+            cx,
+            width: trunkWidth,
+            left: cx - trunkWidth / 2,
+            right: cx + trunkWidth / 2
+        };
+    }
+
+    handleKeyDown(e) {
+        if (e.code === "ArrowLeft" || e.code === "KeyA") this.input.left = true;
+        if (e.code === "ArrowRight" || e.code === "KeyD") this.input.right = true;
+        if (e.code === "ArrowUp" || e.code === "KeyW") this.input.up = true;
+        if (e.code === "ArrowDown" || e.code === "KeyS") this.input.down = true;
+        if (e.code === "Space" && !e.repeat) this.input.jumpPressed = true;
+    }
+
+    handleKeyUp(e) {
+        if (e.code === "ArrowLeft" || e.code === "KeyA") this.input.left = false;
+        if (e.code === "ArrowRight" || e.code === "KeyD") this.input.right = false;
+        if (e.code === "ArrowUp" || e.code === "KeyW") this.input.up = false;
+        if (e.code === "ArrowDown" || e.code === "KeyS") this.input.down = false;
     }
 
     handleResize() {
@@ -51,6 +405,7 @@ class TreeClimberGame {
         this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
         this.buildStaticTrees();
+        this.buildBranches();
     }
 
     initEnvironment() {
@@ -80,10 +435,10 @@ class TreeClimberGame {
         }));
 
         this.buildStaticTrees();
+        this.buildBranches();
     }
 
     buildStaticTrees() {
-        // Distant silhouette trees
         const bgCount = 14;
         this.bgTrees = Array.from({ length: bgCount }, (_, i) => {
             const t = i / (bgCount - 1);
@@ -95,7 +450,6 @@ class TreeClimberGame {
             };
         });
 
-        // Midground flanking trees on left and right
         this.sideTrees = [
             { xRatio: 0.06, width: 54, canopyRadius: 95, tint: "#1d4428" },
             { xRatio: 0.17, width: 42, canopyRadius: 78, tint: "#235230" },
@@ -104,11 +458,31 @@ class TreeClimberGame {
         ];
     }
 
+    buildBranches() {
+        const groundY = this.getGroundY();
+        const trunk = this.getTrunkBounds();
+
+        this.branches = [
+            { x: trunk.left - 135, y: groundY - 115, width: 150, side: "left" },
+            { x: trunk.right - 15, y: groundY - 220, width: 150, side: "right" },
+            { x: trunk.left - 125, y: groundY - 330, width: 140, side: "left" },
+            { x: trunk.right - 15, y: groundY - 435, width: 140, side: "right" }
+        ].filter((b) => b.y > 90);
+    }
+
     update(deltaTime) {
         const dt = Math.min(deltaTime, 0.05);
         this.elapsedTime += dt;
 
-        // Update falling leaves
+        this.player.update(
+            dt,
+            this.input,
+            this.branches,
+            this.getTrunkBounds(),
+            this.getGroundY()
+        );
+        this.input.jumpPressed = false;
+
         for (const leaf of this.leaves) {
             leaf.y += leaf.speedY * dt;
             leaf.x += Math.sin(this.elapsedTime * leaf.swayFreq + leaf.phase) * leaf.swayAmp * dt;
@@ -122,7 +496,6 @@ class TreeClimberGame {
             if (leaf.x > this.width + 30) leaf.x = -20;
         }
 
-        // Update sunlight dust motes
         for (const mote of this.motes) {
             mote.y += mote.speedY * dt;
             mote.x += (mote.speedX + Math.sin(this.elapsedTime + mote.phase) * 6) * dt;
@@ -136,14 +509,16 @@ class TreeClimberGame {
 
     render() {
         const ctx = this.ctx;
-        const groundY = this.height - Math.max(64, Math.floor(this.height * 0.11));
+        const groundY = this.getGroundY();
 
         this.drawSkyAndBackground(ctx, groundY);
         this.drawDistantForest(ctx, groundY);
         this.drawSunbeams(ctx);
         this.drawSurroundingTrees(ctx, groundY);
         this.drawCentralTrunk(ctx, groundY);
+        this.drawBranches(ctx);
         this.drawGroundAndFoliage(ctx, groundY);
+        this.player.render(ctx);
         this.drawMotes(ctx);
         this.drawLeaves(ctx);
     }
@@ -158,7 +533,6 @@ class TreeClimberGame {
         ctx.fillStyle = skyGrad;
         ctx.fillRect(0, 0, this.width, this.height);
 
-        // Soft upper-left sun glow
         const sunX = this.width * 0.18;
         const sunY = this.height * 0.1;
         const sunGlow = ctx.createRadialGradient(
@@ -174,7 +548,6 @@ class TreeClimberGame {
     }
 
     drawDistantForest(ctx, groundY) {
-        // Far misty hills
         ctx.fillStyle = "rgba(26, 62, 41, 0.55)";
         ctx.beginPath();
         ctx.moveTo(0, groundY);
@@ -186,7 +559,6 @@ class TreeClimberGame {
         ctx.closePath();
         ctx.fill();
 
-        // Distant tree silhouettes
         for (const tree of this.bgTrees) {
             const topY = groundY - this.height * tree.heightFactor * 0.55;
             ctx.fillStyle = tree.layer === 0 ? "rgba(22, 54, 35, 0.55)" : "rgba(29, 68, 43, 0.65)";
@@ -230,7 +602,6 @@ class TreeClimberGame {
             const cx = this.width * tree.xRatio;
             const trunkTop = this.height * 0.22;
 
-            // Trunk
             const trunkGrad = ctx.createLinearGradient(cx - tree.width / 2, 0, cx + tree.width / 2, 0);
             trunkGrad.addColorStop(0, "#2f1f14");
             trunkGrad.addColorStop(0.5, "#462f1f");
@@ -238,7 +609,6 @@ class TreeClimberGame {
             ctx.fillStyle = trunkGrad;
             ctx.fillRect(cx - tree.width / 2, trunkTop, tree.width, groundY - trunkTop);
 
-            // Layered leafy canopy
             ctx.fillStyle = tree.tint;
             ctx.beginPath();
             ctx.arc(cx, trunkTop, tree.canopyRadius, 0, Math.PI * 2);
@@ -246,7 +616,6 @@ class TreeClimberGame {
             ctx.arc(cx + tree.canopyRadius * 0.55, trunkTop + 22, tree.canopyRadius * 0.75, 0, Math.PI * 2);
             ctx.fill();
 
-            // Sunlit canopy highlight
             ctx.fillStyle = "rgba(116, 184, 82, 0.28)";
             ctx.beginPath();
             ctx.arc(cx - 12, trunkTop - 16, tree.canopyRadius * 0.68, 0, Math.PI * 2);
@@ -255,11 +624,8 @@ class TreeClimberGame {
     }
 
     drawCentralTrunk(ctx, groundY) {
-        const trunkWidth = Math.min(180, Math.max(115, this.width * 0.16));
-        const cx = this.width / 2;
-        const left = cx - trunkWidth / 2;
+        const { cx, width: trunkWidth, left } = this.getTrunkBounds();
 
-        // Main trunk body with bark shading
         const barkGrad = ctx.createLinearGradient(left, 0, left + trunkWidth, 0);
         barkGrad.addColorStop(0, "#3b2314");
         barkGrad.addColorStop(0.25, "#5c3923");
@@ -270,7 +636,6 @@ class TreeClimberGame {
         ctx.fillStyle = barkGrad;
         ctx.fillRect(left, 0, trunkWidth, groundY);
 
-        // Flared roots at the base
         ctx.fillStyle = "#4a2c19";
         ctx.beginPath();
         ctx.moveTo(left - 28, groundY);
@@ -280,7 +645,6 @@ class TreeClimberGame {
         ctx.closePath();
         ctx.fill();
 
-        // Bark ridges
         ctx.strokeStyle = "rgba(35, 19, 10, 0.45)";
         ctx.lineWidth = 3;
         for (let i = 1; i <= 4; i++) {
@@ -293,14 +657,12 @@ class TreeClimberGame {
             ctx.stroke();
         }
 
-        // Mossy patches on trunk
         ctx.fillStyle = "rgba(78, 138, 56, 0.72)";
         ctx.beginPath();
         ctx.ellipse(left + trunkWidth * 0.25, groundY - 55, 18, 10, -0.2, 0, Math.PI * 2);
         ctx.ellipse(left + trunkWidth * 0.72, groundY * 0.55, 15, 9, 0.3, 0, Math.PI * 2);
         ctx.fill();
 
-        // Overhead canopy framing the top of the trunk
         const canopyColors = ["#1c4727", "#275e33", "#367a41"];
         const puffs = [
             { x: cx - trunkWidth * 1.1, y: 18, r: 85 },
@@ -317,15 +679,33 @@ class TreeClimberGame {
         });
     }
 
+    drawBranches(ctx) {
+        for (const branch of this.branches) {
+            // Branch wood
+            const grad = ctx.createLinearGradient(0, branch.y, 0, branch.y + 18);
+            grad.addColorStop(0, "#6d4429");
+            grad.addColorStop(1, "#3b2213");
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect(branch.x, branch.y, branch.width, 18, 8);
+            ctx.fill();
+
+            // Mossy top strip for grip/visual polish
+            ctx.fillStyle = "#53943c";
+            ctx.beginPath();
+            ctx.roundRect(branch.x + 6, branch.y, branch.width - 12, 5, 3);
+            ctx.fill();
+        }
+    }
+
     drawGroundAndFoliage(ctx, groundY) {
-        // Atmospheric ground mist
         const mistGrad = ctx.createLinearGradient(0, groundY - 45, 0, groundY);
         mistGrad.addColorStop(0, "rgba(180, 225, 185, 0)");
         mistGrad.addColorStop(1, "rgba(180, 225, 185, 0.16)");
         ctx.fillStyle = mistGrad;
         ctx.fillRect(0, groundY - 45, this.width, 45);
 
-        // Forest floor
         const floorGrad = ctx.createLinearGradient(0, groundY, 0, this.height);
         floorGrad.addColorStop(0, "#2f5728");
         floorGrad.addColorStop(0.25, "#243d1d");
@@ -333,7 +713,6 @@ class TreeClimberGame {
         ctx.fillStyle = floorGrad;
         ctx.fillRect(0, groundY, this.width, this.height - groundY);
 
-        // Lush foreground bushes
         const bushCount = Math.ceil(this.width / 90) + 1;
         for (let i = 0; i < bushCount; i++) {
             const bx = i * 90;
