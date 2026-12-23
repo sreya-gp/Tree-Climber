@@ -827,15 +827,20 @@ class TreeClimberGame {
 
         while (highestY > this.cameraY - 250) {
             const isLevel2 = this.currentLevel === 2;
+            const isLevel3 = this.currentLevel === 3;
             const nextSide = this.branches.length % 2 === 0 ? "left" : "right";
-            const gap = isLevel2 ? 118 + Math.random() * 24 : 100 + Math.random() * 28;
-            const width = isLevel2 ? 95 + Math.random() * 30 : 125 + Math.random() * 35;
+            const gap = isLevel3
+                ? 122 + Math.random() * 24
+                : (isLevel2 ? 118 + Math.random() * 24 : 100 + Math.random() * 28);
+            const width = isLevel3
+                ? 75 + Math.random() * 27
+                : (isLevel2 ? 95 + Math.random() * 30 : 125 + Math.random() * 35);
             const y = highestY - gap;
-            const offset = isLevel2 ? 10 + Math.random() * 22 : 15;
+            const offset = isLevel3 ? 8 + Math.random() * 24 : (isLevel2 ? 10 + Math.random() * 22 : 15);
             const x = nextSide === "left"
                 ? trunk.left - width + offset
                 : trunk.right - offset;
-            const unstableChance = isLevel2 ? 0.55 : 0.38;
+            const unstableChance = isLevel3 ? 0.65 : (isLevel2 ? 0.55 : 0.38);
             const type = Math.random() < unstableChance ? "unstable" : "stable";
             const hasCheckpoint = this.branches.length % 6 === 0;
 
@@ -1203,6 +1208,44 @@ class TreeClimberGame {
 
         this.drawMotes(ctx);
         this.drawLeaves(ctx);
+        if (this.currentLevel === 3) {
+            this.drawCanopyFoliage(ctx);
+        }
+    }
+
+    drawCanopyFoliage(ctx) {
+        ctx.save();
+        // Thick hanging vines from top edge
+        const vinePositions = [0.08, 0.22, 0.78, 0.92];
+        for (let i = 0; i < vinePositions.length; i++) {
+            const vx = this.width * vinePositions[i];
+            const sway = Math.sin(this.elapsedTime * 1.4 + i) * 8;
+            const len = 95 + (i % 2) * 35;
+
+            ctx.strokeStyle = "#1b4223";
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(vx, 0);
+            ctx.quadraticCurveTo(vx + sway * 0.5, len * 0.5, vx + sway, len);
+            ctx.stroke();
+
+            ctx.fillStyle = "#2d6a36";
+            for (let y = 24; y < len; y += 22) {
+                const t = y / len;
+                ctx.beginPath();
+                ctx.ellipse(vx + sway * t + (y % 44 === 0 ? 7 : -7), y, 8, 4, 0.4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // Dense upper canopy framing
+        ctx.fillStyle = "rgba(14, 34, 20, 0.75)";
+        for (let x = 0; x <= this.width; x += 85) {
+            ctx.beginPath();
+            ctx.arc(x, 6, 52, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
     }
 
     drawSkyAndBackground(ctx, groundY) {
@@ -1212,6 +1255,11 @@ class TreeClimberGame {
             skyGrad.addColorStop(0.45, "#4c9158");
             skyGrad.addColorStop(0.85, "#74b56a");
             skyGrad.addColorStop(1, "#a2d179");
+        } else if (this.currentLevel === 3) {
+            skyGrad.addColorStop(0, "#0b1a13");
+            skyGrad.addColorStop(0.45, "#142e21");
+            skyGrad.addColorStop(0.85, "#1e422e");
+            skyGrad.addColorStop(1, "#2a573b");
         } else {
             skyGrad.addColorStop(0, "#193c2b");
             skyGrad.addColorStop(0.45, "#2b5c3b");
