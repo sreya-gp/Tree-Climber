@@ -255,6 +255,9 @@ class Player {
 
     render(ctx) {
         ctx.save();
+        if (this.knockbackTimer > 0 && Math.floor(this.knockbackTimer * 16) % 2 === 0) {
+            ctx.globalAlpha = 0.45;
+        }
         ctx.translate(this.x, this.y);
         ctx.scale(this.facing, 1);
 
@@ -430,6 +433,8 @@ class TreeClimberGame {
         this.levelTargets = { 1: 400, 2: 750, 3: 1100 };
         this.score = 0;
         this.bonusScore = 0;
+        this.health = 100;
+        this.maxHealth = 100;
         this.lives = 3;
         this.failedAttempts = 0;
         this.obstaclesAvoided = 0;
@@ -444,6 +449,7 @@ class TreeClimberGame {
             hudScore: document.getElementById("hud-score"),
             hudProgress: document.getElementById("hud-progress"),
             hudTimer: document.getElementById("hud-timer"),
+            hudHealth: document.getElementById("hud-health"),
             hudLives: document.getElementById("hud-lives"),
             menuScreen: document.getElementById("menu-screen"),
             levelScreen: document.getElementById("level-screen"),
@@ -464,6 +470,7 @@ class TreeClimberGame {
         this.fallingHazards = [];
         this.birds = [];
         this.snakes = [];
+        this.healthPickups = [];
         this.hazardSpawnTimer = 2.2;
         this.birdSpawnTimer = 2.8;
         this.windStrength = 0;
@@ -586,8 +593,10 @@ class TreeClimberGame {
         this.currentLevel = level;
         this.score = 0;
         this.bonusScore = 0;
+        this.health = 100;
         this.lives = 3;
         this.obstaclesAvoided = 0;
+        this.lastCheckpoint = null;
         this.playTime = 0;
         this.countdownTime = level === 1 ? 0 : 90 + (level - 2) * 30;
         this.maxHeightClimbed = 0;
@@ -646,6 +655,9 @@ class TreeClimberGame {
             this.ui.hudTimer.textContent = this.currentLevel === 1
                 ? `${this.formatTime(this.playTime)} (Relaxed)`
                 : this.formatTime(Math.max(0, this.countdownTime));
+        }
+        if (this.ui.hudHealth) {
+            this.ui.hudHealth.textContent = `${Math.max(0, this.health)}%`;
         }
         if (this.ui.hudLives) {
             this.ui.hudLives.textContent = this.lives > 0 ? "❤️".repeat(this.lives) : "0";
@@ -762,6 +774,7 @@ class TreeClimberGame {
         this.fallingHazards = [];
         this.birds = [];
         this.snakes = [];
+        this.healthPickups = [];
         this.hazardSpawnTimer = 2.2;
         this.birdSpawnTimer = 2.8;
         this.windStrength = 0;
@@ -892,6 +905,15 @@ class TreeClimberGame {
                 });
             }
 
+            // Spawn a health recovery collectible on select branches
+            if (this.currentLevel >= 2 && type === "stable" && this.branches.length % 8 === 0) {
+                this.healthPickups.push({
+                    x: branch.x + branch.width * 0.5,
+                    y: branch.y - 22,
+                    collected: false
+                });
+            }
+
             // Spawn a swinging vine near select branches in Level 2+
             if (this.currentLevel >= 2 && this.branches.length % 5 === 0) {
                 this.vines.push({
@@ -971,6 +993,7 @@ class TreeClimberGame {
                     if (onThisBranch) {
                         branch.checkpointClaimed = true;
                         this.bonusScore += 150;
+                        this.lastCheckpoint = { x: branch.x + branch.width * 0.5, y: branch.y };
                     }
                 }
             }
@@ -1170,6 +1193,19 @@ class TreeClimberGame {
                 }
             }
 
+            // Collect health recovery pickups
+            for (const pickup of this.healthPickups) {
+                if (pickup.collected) continue;
+                const dx = this.player.x - pickup.x;
+                const dy = (this.player.y - 26) - pickup.y;
+                if (Math.hypot(dx, dy) < 26) {
+                    pickup.collected = true;
+                    this.health = Math.min(this.maxHealth, this.health + 35);
+                    this.sfx.playJump();
+                    this.updateHUD();
+                }
+            }
+
             // Track climbing height & level-specific score
             const climbed = Math.max(0, Math.floor((this.startY - this.player.y) / 4));
             if (climbed > this.maxHeightClimbed) {
@@ -1285,20 +1321,33 @@ class TreeClimberGame {
     }
 
     damagePlayer(dir) {
-        this.lives -= 1;
-        this.failedAttempts += 1;
+        this.health -= 35;
         this.applyPlayerKnockback(dir);
-        this.player.knockbackTimer = 1.1;
+        this.player.knockbackTimer = 1.4;
         this.sfx.playCollapse();
-        this.updateHUD();
 
-        if (this.lives <= 0) {
-            if (this.ui.gameoverStats) {
-                this.ui.gameoverStats.textContent =
-                    `Score: ${this.score} · Height: ${this.maxHeightClimbed}m · Failed Attempts: ${this.failedAttempts}`;
+        if (this.health <= 0) {
+            this.lives -= 1;
+            this.failedAttempts += 1;
+            if (this.lives <= 0) {
+                this.health = 0;
+                this.updateHUD();
+                if (this.ui.gameoverStats) {
+                    this.ui.gameoverStats.textContent =
+                        `Score: ${this.score} · Height: ${this.maxHeightClimbed}m · Failed Attempts: ${this.failedAttempts}`;
+                }
+                this.setGameState("GAMEOVER");
+                return;
             }
-            this.setGameState("GAMEOVER");
+            this.health = this.maxHealth;
+            if (this.lastCheckpoint) {
+                this.player.x = this.lastCheckpoint.x;
+                this.player.y = this.lastCheckpoint.y;
+                this.player.vx = 0;
+                this.player.vy = 0;
+            }
         }
+        this.updateHUD();
     }
 
     render() {
@@ -1315,6 +1364,7 @@ class TreeClimberGame {
         this.drawCentralTrunk(ctx, groundY);
         this.drawBranches(ctx);
         this.drawVines(ctx);
+        this.drawHealthPickups(ctx);
         this.drawSquirrels(ctx);
         this.drawSnakes(ctx);
         this.drawBirds(ctx);
@@ -1663,6 +1713,30 @@ class TreeClimberGame {
                 ctx.fill();
             }
 
+            ctx.restore();
+        }
+    }
+
+    drawHealthPickups(ctx) {
+        for (const pickup of this.healthPickups) {
+            if (pickup.collected) continue;
+            ctx.save();
+            const bob = Math.sin(this.elapsedTime * 4) * 3;
+            ctx.translate(pickup.x, pickup.y + bob);
+
+            ctx.fillStyle = "rgba(102, 187, 106, 0.28)";
+            ctx.beginPath();
+            ctx.arc(0, 0, 15, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#ef5350";
+            ctx.beginPath();
+            ctx.arc(0, 0, 9, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(-5, -1.5, 10, 3);
+            ctx.fillRect(-1.5, -5, 3, 10);
             ctx.restore();
         }
     }
