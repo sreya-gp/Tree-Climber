@@ -466,6 +466,9 @@ class TreeClimberGame {
         this.snakes = [];
         this.hazardSpawnTimer = 2.2;
         this.birdSpawnTimer = 2.8;
+        this.windStrength = 0;
+        this.windTarget = 0;
+        this.windTimer = 4.0;
         this.fallingHazards = [];
         this.hazardSpawnTimer = 2.2;
         this.finishPoint = null;
@@ -761,6 +764,9 @@ class TreeClimberGame {
         this.snakes = [];
         this.hazardSpawnTimer = 2.2;
         this.birdSpawnTimer = 2.8;
+        this.windStrength = 0;
+        this.windTarget = 0;
+        this.windTimer = 4.0;
 
         if (this.currentLevel === 1) {
             const topY = 105;
@@ -912,6 +918,25 @@ class TreeClimberGame {
 
         if (this.gameState === "PLAYING") {
             this.playTime += dt;
+
+            // Update wind gusts in Level 2 & 3 (gentle in L2, stronger in L3)
+            if (this.currentLevel >= 2) {
+                this.windTimer -= dt;
+                if (this.windTimer <= 0) {
+                    this.windTimer = 4.5 + Math.random() * 3.5;
+                    const dir = Math.random() < 0.5 ? -1 : 1;
+                    const maxForce = this.currentLevel === 3 ? 1.0 : 0.55;
+                    this.windTarget = Math.random() < 0.3 ? 0 : dir * maxForce;
+                }
+                this.windStrength += (this.windTarget - this.windStrength) * Math.min(1, dt * 1.8);
+
+                // Apply wind drift to airborne player without making ground controls unpredictable
+                if (!this.player.onGround && !this.player.isClimbing) {
+                    this.player.x += this.windStrength * 65 * dt;
+                }
+            } else {
+                this.windStrength = 0;
+            }
             if (this.currentLevel > 1) {
                 this.countdownTime -= dt;
                 if (this.countdownTime <= 0) {
@@ -1228,8 +1253,8 @@ class TreeClimberGame {
 
         for (const leaf of this.leaves) {
             leaf.y += leaf.speedY * dt;
-            leaf.x += Math.sin(this.elapsedTime * leaf.swayFreq + leaf.phase) * leaf.swayAmp * dt;
-            leaf.rotation += leaf.rotSpeed * dt;
+            leaf.x += (Math.sin(this.elapsedTime * leaf.swayFreq + leaf.phase) * leaf.swayAmp + this.windStrength * 140) * dt;
+            leaf.rotation += (leaf.rotSpeed + this.windStrength * 2.5) * dt;
 
             if (leaf.y - leaf.size > this.height) {
                 leaf.y = -leaf.size * 2;
@@ -1304,6 +1329,46 @@ class TreeClimberGame {
         if (this.currentLevel === 3) {
             this.drawCanopyFoliage(ctx);
         }
+        if (this.gameState === "PLAYING" && Math.abs(this.windStrength) > 0.12) {
+            this.drawWindEffects(ctx);
+        }
+    }
+
+    drawWindEffects(ctx) {
+        ctx.save();
+        const dir = this.windStrength >= 0 ? 1 : -1;
+        const alpha = Math.min(0.45, Math.abs(this.windStrength) * 0.45);
+
+        // Subtle horizontal wind streaks
+        ctx.strokeStyle = `rgba(220, 245, 225, ${alpha * 0.6})`;
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 6; i++) {
+            const y = ((i * 137 + this.elapsedTime * 35) % this.height);
+            const x = ((this.elapsedTime * 280 * dir + i * 210) % (this.width + 160) + (this.width + 160)) % (this.width + 160) - 80;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + 55 * dir, y);
+            ctx.stroke();
+        }
+
+        // Wind direction indicator badge
+        const bx = this.width - 130;
+        const by = 74;
+        ctx.fillStyle = "rgba(16, 36, 22, 0.78)";
+        ctx.strokeStyle = "rgba(139, 195, 74, 0.45)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, 114, 28, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#c8e6c9";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const arrow = dir === 1 ? "WIND →" : "← WIND";
+        ctx.fillText(arrow, bx + 57, by + 14);
+        ctx.restore();
     }
 
     drawCanopyFoliage(ctx) {
