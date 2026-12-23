@@ -342,6 +342,30 @@ class TreeClimberGame {
         this.isRunning = false;
         this.cameraY = 0;
 
+        this.gameState = "MENU"; // MENU | LEVEL_SELECT | PLAYING | PAUSED | GAMEOVER | VICTORY
+        this.currentLevel = 1;
+        this.levelTargets = { 1: 400, 2: 750, 3: 1100 };
+        this.score = 0;
+        this.lives = 3;
+        this.playTime = 0;
+        this.startY = 0;
+        this.maxHeightClimbed = 0;
+
+        this.ui = {
+            hud: document.getElementById("hud"),
+            hudLevel: document.getElementById("hud-level"),
+            hudScore: document.getElementById("hud-score"),
+            hudTimer: document.getElementById("hud-timer"),
+            hudLives: document.getElementById("hud-lives"),
+            menuScreen: document.getElementById("menu-screen"),
+            levelScreen: document.getElementById("level-screen"),
+            pauseScreen: document.getElementById("pause-screen"),
+            gameoverScreen: document.getElementById("gameover-screen"),
+            gameoverStats: document.getElementById("gameover-stats"),
+            victoryScreen: document.getElementById("victory-screen"),
+            victoryStats: document.getElementById("victory-stats")
+        };
+
         this.leaves = [];
         this.motes = [];
         this.bgTrees = [];
@@ -368,6 +392,8 @@ class TreeClimberGame {
         this.handleResize();
         this.initEnvironment();
         this.player.placeOnStartBranch(this.branches);
+        this.bindUI();
+        this.setGameState("MENU");
 
         window.addEventListener("resize", this.handleResize);
         window.addEventListener("keydown", this.handleKeyDown);
@@ -376,6 +402,85 @@ class TreeClimberGame {
         this.isRunning = true;
         this.lastTime = performance.now();
         requestAnimationFrame(this.gameLoop);
+    }
+
+    bindUI() {
+        document.getElementById("btn-play")?.addEventListener("click", () => this.startGame(this.currentLevel));
+        document.getElementById("btn-levels")?.addEventListener("click", () => this.setGameState("LEVEL_SELECT"));
+        document.getElementById("btn-level-back")?.addEventListener("click", () => this.setGameState("MENU"));
+
+        document.querySelectorAll(".level-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const level = Number(btn.dataset.level) || 1;
+                this.startGame(level);
+            });
+        });
+
+        document.getElementById("btn-pause")?.addEventListener("click", () => this.togglePause());
+        document.getElementById("btn-resume")?.addEventListener("click", () => this.togglePause());
+        document.getElementById("btn-restart-pause")?.addEventListener("click", () => this.startGame(this.currentLevel));
+        document.getElementById("btn-menu-pause")?.addEventListener("click", () => this.setGameState("MENU"));
+
+        document.getElementById("btn-restart-gameover")?.addEventListener("click", () => this.startGame(this.currentLevel));
+        document.getElementById("btn-menu-gameover")?.addEventListener("click", () => this.setGameState("MENU"));
+
+        document.getElementById("btn-victory-next")?.addEventListener("click", () => {
+            const nextLevel = this.currentLevel < 3 ? this.currentLevel + 1 : 1;
+            this.startGame(nextLevel);
+        });
+        document.getElementById("btn-menu-victory")?.addEventListener("click", () => this.setGameState("MENU"));
+    }
+
+    setGameState(state) {
+        this.gameState = state;
+        const {
+            hud, menuScreen, levelScreen, pauseScreen, gameoverScreen, victoryScreen
+        } = this.ui;
+
+        hud?.classList.toggle("hidden", state !== "PLAYING" && state !== "PAUSED");
+        menuScreen?.classList.toggle("hidden", state !== "MENU");
+        levelScreen?.classList.toggle("hidden", state !== "LEVEL_SELECT");
+        pauseScreen?.classList.toggle("hidden", state !== "PAUSED");
+        gameoverScreen?.classList.toggle("hidden", state !== "GAMEOVER");
+        victoryScreen?.classList.toggle("hidden", state !== "VICTORY");
+    }
+
+    startGame(level = 1) {
+        this.currentLevel = level;
+        this.score = 0;
+        this.lives = 3;
+        this.playTime = 0;
+        this.maxHeightClimbed = 0;
+        this.cameraY = 0;
+
+        this.buildBranches();
+        this.player.placeOnStartBranch(this.branches);
+        this.startY = this.player.y;
+        this.updateHUD();
+        this.setGameState("PLAYING");
+    }
+
+    togglePause() {
+        if (this.gameState === "PLAYING") {
+            this.setGameState("PAUSED");
+        } else if (this.gameState === "PAUSED") {
+            this.setGameState("PLAYING");
+        }
+    }
+
+    formatTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = Math.floor(seconds % 60);
+        return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    updateHUD() {
+        if (this.ui.hudLevel) this.ui.hudLevel.textContent = String(this.currentLevel);
+        if (this.ui.hudScore) this.ui.hudScore.textContent = String(this.score);
+        if (this.ui.hudTimer) this.ui.hudTimer.textContent = this.formatTime(this.playTime);
+        if (this.ui.hudLives) {
+            this.ui.hudLives.textContent = this.lives > 0 ? "❤️".repeat(this.lives) : "0";
+        }
     }
 
     getGroundY() {
@@ -394,6 +499,10 @@ class TreeClimberGame {
     }
 
     handleKeyDown(e) {
+        if ((e.code === "Escape" || e.code === "KeyP") && !e.repeat) {
+            this.togglePause();
+            return;
+        }
         if (e.code === "ArrowLeft" || e.code === "KeyA") this.input.left = true;
         if (e.code === "ArrowRight" || e.code === "KeyD") this.input.right = true;
         if (e.code === "ArrowUp" || e.code === "KeyW") this.input.up = true;
@@ -511,21 +620,70 @@ class TreeClimberGame {
 
     update(deltaTime) {
         const dt = Math.min(deltaTime, 0.05);
+        if (this.gameState === "PAUSED") return;
+
         this.elapsedTime += dt;
 
-        this.player.update(
-            dt,
-            this.input,
-            this.branches,
-            this.getTrunkBounds(),
-            this.getGroundY()
-        );
-        this.input.jumpPressed = false;
+        if (this.gameState === "PLAYING") {
+            this.playTime += dt;
+            this.player.update(
+                dt,
+                this.input,
+                this.branches,
+                this.getTrunkBounds(),
+                this.getGroundY()
+            );
+            this.input.jumpPressed = false;
 
-        // Smooth camera follow for upward climbing progression
-        const targetCameraY = Math.min(0, this.player.y - this.height * 0.48);
-        this.cameraY += (targetCameraY - this.cameraY) * Math.min(1, dt * 6);
-        this.ensureBranches();
+            // Track climbing height & score
+            const climbed = Math.max(0, Math.floor((this.startY - this.player.y) / 4));
+            if (climbed > this.maxHeightClimbed) {
+                this.maxHeightClimbed = climbed;
+                this.score = climbed * 10;
+            }
+
+            // Smooth camera follow for upward climbing progression
+            const targetCameraY = Math.min(0, this.player.y - this.height * 0.48);
+            this.cameraY += (targetCameraY - this.cameraY) * Math.min(1, dt * 6);
+            this.ensureBranches();
+
+            // Fall below visible camera view -> lose a life or Game Over
+            if (this.cameraY < -50 && this.player.y > this.cameraY + this.height + 60) {
+                this.lives -= 1;
+                if (this.lives <= 0) {
+                    this.updateHUD();
+                    if (this.ui.gameoverStats) {
+                        this.ui.gameoverStats.textContent = `Score: ${this.score} · Height: ${this.maxHeightClimbed}m`;
+                    }
+                    this.setGameState("GAMEOVER");
+                    return;
+                }
+                // Respawn on a safe branch near the camera
+                const safeBranch = this.branches.find(
+                    (b) => b.y >= this.cameraY + 120 && b.y <= this.cameraY + this.height - 100
+                ) || this.branches[0];
+                if (safeBranch) {
+                    this.player.x = safeBranch.x + safeBranch.width * 0.5;
+                    this.player.y = safeBranch.y;
+                    this.player.vx = 0;
+                    this.player.vy = 0;
+                    this.player.isClimbing = false;
+                }
+            }
+
+            // Check level victory target
+            const target = this.levelTargets[this.currentLevel] || 400;
+            if (this.maxHeightClimbed >= target) {
+                this.updateHUD();
+                if (this.ui.victoryStats) {
+                    this.ui.victoryStats.textContent = `Score: ${this.score} · Time: ${this.formatTime(this.playTime)}`;
+                }
+                this.setGameState("VICTORY");
+                return;
+            }
+
+            this.updateHUD();
+        }
 
         for (const leaf of this.leaves) {
             leaf.y += leaf.speedY * dt;
