@@ -12,10 +12,12 @@ class Player {
         this.vx = 0;
         this.vy = 0;
 
-        this.speed = 240;
-        this.climbSpeed = 170;
-        this.jumpForce = -520;
-        this.gravity = 1250;
+        this.speed = 260;
+        this.accel = 1800;
+        this.friction = 1600;
+        this.climbSpeed = 185;
+        this.jumpForce = -560;
+        this.gravity = 1320;
 
         this.facing = 1; // 1 = right, -1 = left
         this.onGround = false;
@@ -62,15 +64,20 @@ class Player {
             }
         }
 
-        // Horizontal movement
+        // Horizontal movement with smooth acceleration/deceleration
+        const maxSpeed = this.speed * (this.isClimbing ? 0.55 : 1);
         if (moveLeft && !moveRight) {
-            this.vx = -this.speed * (this.isClimbing ? 0.55 : 1);
+            this.vx = Math.max(-maxSpeed, this.vx - this.accel * dt);
             this.facing = -1;
         } else if (moveRight && !moveLeft) {
-            this.vx = this.speed * (this.isClimbing ? 0.55 : 1);
+            this.vx = Math.min(maxSpeed, this.vx + this.accel * dt);
             this.facing = 1;
         } else {
-            this.vx = 0;
+            if (this.vx > 0) {
+                this.vx = Math.max(0, this.vx - this.friction * dt);
+            } else if (this.vx < 0) {
+                this.vx = Math.min(0, this.vx + this.friction * dt);
+            }
         }
 
         if (this.isClimbing) {
@@ -101,6 +108,7 @@ class Player {
             this.vy += this.gravity * dt;
         }
 
+        const prevX = this.x;
         const prevY = this.y;
         this.x += this.vx * dt;
         this.y += this.vy * dt;
@@ -109,14 +117,23 @@ class Player {
         const halfW = this.width / 2;
         if (this.x < halfW) {
             this.x = halfW;
+            this.vx = 0;
         } else if (this.x > this.game.width - halfW) {
             this.x = this.game.width - halfW;
+            this.vx = 0;
         }
 
-        // Top boundary
-        if (this.y < this.height + 10) {
-            this.y = this.height + 10;
-            if (this.vy < 0) this.vy = 0;
+        // Prevent passing through the central tree trunk when not climbing
+        if (!this.isClimbing) {
+            const trunkLeft = trunkBounds.left - halfW * 0.65;
+            const trunkRight = trunkBounds.right + halfW * 0.65;
+            if (prevX <= trunkLeft && this.x > trunkLeft) {
+                this.x = trunkLeft;
+                this.vx = 0;
+            } else if (prevX >= trunkRight && this.x < trunkRight) {
+                this.x = trunkRight;
+                this.vx = 0;
+            }
         }
 
         // Branch & ground collision when not climbing
@@ -323,6 +340,7 @@ class TreeClimberGame {
         this.lastTime = 0;
         this.elapsedTime = 0;
         this.isRunning = false;
+        this.cameraY = 0;
 
         this.leaves = [];
         this.motes = [];
@@ -464,10 +482,31 @@ class TreeClimberGame {
 
         this.branches = [
             { x: trunk.left - 135, y: groundY - 115, width: 150, side: "left" },
-            { x: trunk.right - 15, y: groundY - 220, width: 150, side: "right" },
-            { x: trunk.left - 125, y: groundY - 330, width: 140, side: "left" },
-            { x: trunk.right - 15, y: groundY - 435, width: 140, side: "right" }
-        ].filter((b) => b.y > 90);
+            { x: trunk.right - 15, y: groundY - 225, width: 150, side: "right" },
+            { x: trunk.left - 125, y: groundY - 335, width: 140, side: "left" },
+            { x: trunk.right - 15, y: groundY - 445, width: 140, side: "right" }
+        ];
+        this.ensureBranches();
+    }
+
+    ensureBranches() {
+        const trunk = this.getTrunkBounds();
+        let highestY = this.branches.length > 0
+            ? Math.min(...this.branches.map((b) => b.y))
+            : this.getGroundY();
+
+        while (highestY > this.cameraY - 250) {
+            const nextSide = this.branches.length % 2 === 0 ? "left" : "right";
+            const gap = 100 + Math.random() * 28;
+            const width = 125 + Math.random() * 35;
+            const y = highestY - gap;
+            const x = nextSide === "left"
+                ? trunk.left - width + 15
+                : trunk.right - 15;
+
+            this.branches.push({ x, y, width, side: nextSide });
+            highestY = y;
+        }
     }
 
     update(deltaTime) {
@@ -482,6 +521,11 @@ class TreeClimberGame {
             this.getGroundY()
         );
         this.input.jumpPressed = false;
+
+        // Smooth camera follow for upward climbing progression
+        const targetCameraY = Math.min(0, this.player.y - this.height * 0.48);
+        this.cameraY += (targetCameraY - this.cameraY) * Math.min(1, dt * 6);
+        this.ensureBranches();
 
         for (const leaf of this.leaves) {
             leaf.y += leaf.speedY * dt;
@@ -515,10 +559,15 @@ class TreeClimberGame {
         this.drawDistantForest(ctx, groundY);
         this.drawSunbeams(ctx);
         this.drawSurroundingTrees(ctx, groundY);
+
+        ctx.save();
+        ctx.translate(0, -this.cameraY);
         this.drawCentralTrunk(ctx, groundY);
         this.drawBranches(ctx);
         this.drawGroundAndFoliage(ctx, groundY);
         this.player.render(ctx);
+        ctx.restore();
+
         this.drawMotes(ctx);
         this.drawLeaves(ctx);
     }
@@ -625,6 +674,8 @@ class TreeClimberGame {
 
     drawCentralTrunk(ctx, groundY) {
         const { cx, width: trunkWidth, left } = this.getTrunkBounds();
+        const topY = this.cameraY - 60;
+        const trunkHeight = groundY - topY;
 
         const barkGrad = ctx.createLinearGradient(left, 0, left + trunkWidth, 0);
         barkGrad.addColorStop(0, "#3b2314");
@@ -634,7 +685,7 @@ class TreeClimberGame {
         barkGrad.addColorStop(1, "#2e1a0e");
 
         ctx.fillStyle = barkGrad;
-        ctx.fillRect(left, 0, trunkWidth, groundY);
+        ctx.fillRect(left, topY, trunkWidth, trunkHeight);
 
         ctx.fillStyle = "#4a2c19";
         ctx.beginPath();
