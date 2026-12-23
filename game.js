@@ -508,7 +508,9 @@ class TreeClimberGame {
         this.windTimer = 4.0;
         this.fallingHazards = [];
         this.hazardSpawnTimer = 2.2;
-        this.finishPoint = null;
+        this.finishPoint = this.currentLevel === 4
+            ? { x: trunk.cx, y: groundY - 55 - 1500 * 4, radius: 38 }
+            : null;
 
         this.input = {
             left: false,
@@ -836,7 +838,9 @@ class TreeClimberGame {
             return;
         }
 
-        this.finishPoint = null;
+        this.finishPoint = this.currentLevel === 4
+            ? { x: trunk.cx, y: groundY - 55 - 1500 * 4, radius: 38 }
+            : null;
         this.branches = [
             this.createBranch(trunk.left - 135, groundY - 115, 150, "left", "stable"),
             this.createBranch(trunk.right - 15, groundY - 225, 150, "right", "unstable"),
@@ -2098,7 +2102,7 @@ class TreeClimberGame {
         ctx.fillStyle = "#fffde7";
         ctx.font = "bold 12px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("FINISH", x, y - 54);
+        ctx.fillText(this.currentLevel === 4 ? "SUMMIT" : "FINISH", x, y - 54);
     }
 
     drawGroundAndFoliage(ctx, groundY) {
