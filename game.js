@@ -94,6 +94,7 @@ class Player {
         this.isClimbing = false;
         this.state = "idle"; // idle | climbing | jumping | falling
         this.animTime = 0;
+        this.knockbackTimer = 0;
     }
 
     placeOnStartBranch(branches) {
@@ -115,6 +116,9 @@ class Player {
 
     update(dt, input, branches, trunkBounds, groundY) {
         this.animTime += dt;
+        if (this.knockbackTimer > 0) {
+            this.knockbackTimer = Math.max(0, this.knockbackTimer - dt);
+        }
 
         const moveLeft = input.left;
         const moveRight = input.right;
@@ -454,6 +458,8 @@ class TreeClimberGame {
         this.bgTrees = [];
         this.sideTrees = [];
         this.branches = [];
+        this.squirrels = [];
+        this.vines = [];
         this.finishPoint = null;
 
         this.input = {
@@ -739,6 +745,8 @@ class TreeClimberGame {
     buildBranches() {
         const groundY = this.getGroundY();
         const trunk = this.getTrunkBounds();
+        this.squirrels = [];
+        this.vines = [];
 
         if (this.currentLevel === 1) {
             const topY = 105;
@@ -775,15 +783,21 @@ class TreeClimberGame {
         this.ensureBranches();
     }
 
-    createBranch(x, y, width, side, type = "stable", hasCheckpoint = false) {
+    createBranch(x, y, width, side, type = "stable", hasCheckpoint = false, moving = false) {
         return {
             x,
+            baseX: x,
             y,
             width,
             side,
             type,
             hasCheckpoint,
             checkpointClaimed: false,
+            moving,
+            moveRange: moving ? 38 : 0,
+            moveSpeed: moving ? 1.8 + Math.random() * 0.8 : 0,
+            movePhase: Math.random() * Math.PI * 2,
+            prevX: x,
             state: "intact", // intact | shaking | collapsed
             shakeTimer: 0,
             collapseY: 0,
@@ -810,8 +824,36 @@ class TreeClimberGame {
             const unstableChance = isLevel2 ? 0.55 : 0.38;
             const type = Math.random() < unstableChance ? "unstable" : "stable";
             const hasCheckpoint = this.branches.length % 6 === 0;
+            const moving = this.currentLevel >= 2 && this.branches.length % 4 === 2;
 
-            this.branches.push(this.createBranch(x, y, width, nextSide, type, hasCheckpoint));
+            const branch = this.createBranch(x, y, width, nextSide, type, hasCheckpoint, moving);
+            this.branches.push(branch);
+
+            // Spawn a squirrel on select stable, non-moving branches in Level 2+
+            if (this.currentLevel >= 2 && !moving && type === "stable" && this.branches.length % 3 === 0) {
+                this.squirrels.push({
+                    branch,
+                    x: branch.x + branch.width * 0.5,
+                    y: branch.y,
+                    dir: Math.random() < 0.5 ? 1 : -1,
+                    speed: 65 + Math.random() * 35
+                });
+            }
+
+            // Spawn a swinging vine near select branches in Level 2+
+            if (this.currentLevel >= 2 && this.branches.length % 5 === 0) {
+                this.vines.push({
+                    anchorX: nextSide === "left" ? trunk.left - 55 : trunk.right + 55,
+                    anchorY: y - 95,
+                    length: 82,
+                    maxAngle: 0.65,
+                    speed: 2.2 + Math.random() * 0.6,
+                    phase: Math.random() * Math.PI * 2,
+                    tipX: 0,
+                    tipY: 0
+                });
+            }
+
             highestY = y;
         }
     }
@@ -862,8 +904,22 @@ class TreeClimberGame {
                 }
             }
 
-            // Update unstable branches (shake -> crack -> collapse)
+            // Update moving branches & unstable branches
             for (const branch of this.branches) {
+                if (branch.moving && branch.state !== "collapsed") {
+                    branch.prevX = branch.x;
+                    branch.x = branch.baseX + Math.sin(this.elapsedTime * branch.moveSpeed + branch.movePhase) * branch.moveRange;
+                    const dx = branch.x - branch.prevX;
+                    if (
+                        this.player.onGround &&
+                        Math.abs(this.player.y - branch.y) < 4 &&
+                        this.player.x >= branch.x - 10 &&
+                        this.player.x <= branch.x + branch.width + 10
+                    ) {
+                        this.player.x += dx;
+                    }
+                }
+
                 if (branch.type !== "unstable") continue;
                 if (branch.state === "shaking") {
                     branch.shakeTimer += dt;
@@ -874,6 +930,44 @@ class TreeClimberGame {
                 } else if (branch.state === "collapsed" && branch.collapseAlpha > 0) {
                     branch.collapseY += 260 * dt;
                     branch.collapseAlpha = Math.max(0, branch.collapseAlpha - 2.2 * dt);
+                }
+            }
+
+            // Update squirrels & check player collision
+            for (const sq of this.squirrels) {
+                if (sq.branch.state === "collapsed") continue;
+                sq.x += sq.dir * sq.speed * dt;
+                const minX = sq.branch.x + 16;
+                const maxX = sq.branch.x + sq.branch.width - 16;
+                if (sq.x <= minX) {
+                    sq.x = minX;
+                    sq.dir = 1;
+                } else if (sq.x >= maxX) {
+                    sq.x = maxX;
+                    sq.dir = -1;
+                }
+
+                if (this.player.knockbackTimer <= 0) {
+                    const dx = this.player.x - sq.x;
+                    const dy = (this.player.y - 22) - (sq.y - 10);
+                    if (Math.hypot(dx, dy) < 26) {
+                        this.applyPlayerKnockback(dx >= 0 ? 1 : -1);
+                    }
+                }
+            }
+
+            // Update swinging vines & check player collision
+            for (const vine of this.vines) {
+                const angle = Math.sin(this.elapsedTime * vine.speed + vine.phase) * vine.maxAngle;
+                vine.tipX = vine.anchorX + Math.sin(angle) * vine.length;
+                vine.tipY = vine.anchorY + Math.cos(angle) * vine.length;
+
+                if (this.player.knockbackTimer <= 0) {
+                    const dx = this.player.x - vine.tipX;
+                    const dy = (this.player.y - 26) - vine.tipY;
+                    if (Math.hypot(dx, dy) < 28) {
+                        this.applyPlayerKnockback(dx >= 0 ? 1 : -1);
+                    }
                 }
             }
 
@@ -979,6 +1073,15 @@ class TreeClimberGame {
         }
     }
 
+    applyPlayerKnockback(dir) {
+        this.player.knockbackTimer = 0.6;
+        this.player.isClimbing = false;
+        this.player.onGround = false;
+        this.player.vx = dir * 240;
+        this.player.vy = -260;
+        this.sfx.playCreak();
+    }
+
     render() {
         const ctx = this.ctx;
         const groundY = this.getGroundY();
@@ -992,6 +1095,8 @@ class TreeClimberGame {
         ctx.translate(0, -this.cameraY);
         this.drawCentralTrunk(ctx, groundY);
         this.drawBranches(ctx);
+        this.drawVines(ctx);
+        this.drawSquirrels(ctx);
         this.drawFinishPoint(ctx);
         this.drawGroundAndFoliage(ctx, groundY);
         this.player.render(ctx);
@@ -1246,6 +1351,64 @@ class TreeClimberGame {
                 ctx.roundRect(bx + 6, by, branch.width - 12, 5, 3);
                 ctx.fill();
             }
+
+            ctx.restore();
+        }
+    }
+
+    drawVines(ctx) {
+        for (const vine of this.vines) {
+            ctx.save();
+            ctx.strokeStyle = "#3f7d32";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(vine.anchorX, vine.anchorY);
+            ctx.lineTo(vine.tipX, vine.tipY);
+            ctx.stroke();
+
+            // Leafy knot at tip
+            ctx.fillStyle = "#7cb342";
+            ctx.beginPath();
+            ctx.arc(vine.tipX, vine.tipY, 9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    drawSquirrels(ctx) {
+        for (const sq of this.squirrels) {
+            if (sq.branch.state === "collapsed") continue;
+            ctx.save();
+            ctx.translate(sq.x, sq.y);
+            ctx.scale(sq.dir, 1);
+
+            // Bushy tail
+            ctx.fillStyle = "#b85d28";
+            ctx.beginPath();
+            ctx.ellipse(-10, -14, 8, 12, -0.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Body
+            ctx.fillStyle = "#d17336";
+            ctx.beginPath();
+            ctx.ellipse(0, -9, 9, 7, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Head & ear
+            ctx.beginPath();
+            ctx.arc(7, -14, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(5, -18);
+            ctx.lineTo(7, -23);
+            ctx.lineTo(9, -18);
+            ctx.fill();
+
+            // Eye
+            ctx.fillStyle = "#1f2933";
+            ctx.beginPath();
+            ctx.arc(9, -15, 1.3, 0, Math.PI * 2);
+            ctx.fill();
 
             ctx.restore();
         }
