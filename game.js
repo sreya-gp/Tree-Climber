@@ -655,6 +655,20 @@ class TreeClimberGame {
         }
     }
 
+    saveFinalStats() {
+        try {
+            localStorage.setItem("treeClimber_finalStats", JSON.stringify({
+                totalScore: this.score,
+                totalTime: Math.round(this.playTime),
+                completedLevels: 4,
+                rewards: ["Summit Crown", "Forest Explorer"],
+                completedAt: new Date().toISOString()
+            }));
+        } catch {
+            // Ignore storage errors
+        }
+    }
+
     togglePause() {
         if (this.gameState === "PLAYING") {
             this.setGameState("PAUSED");
@@ -1347,7 +1361,15 @@ class TreeClimberGame {
                     this.saveLevelScore(this.currentLevel, this.score);
                     this.unlockNextLevel();
                     this.updateHUD();
-                    if (this.ui.victoryStats) {
+                    if (this.currentLevel === 4) {
+                        this.saveFinalStats();
+                        const titleEl = this.ui.victoryScreen?.querySelector(".screen-title");
+                        if (titleEl) titleEl.textContent = "Summit Conquered!";
+                        if (this.ui.victoryStats) {
+                            this.ui.victoryStats.textContent =
+                                `Total Score: ${this.score} · Time: ${this.formatTime(this.playTime)} · Levels: 4/4 · Rewards: 🏆 Summit Crown`;
+                        }
+                    } else if (this.ui.victoryStats) {
                         this.ui.victoryStats.textContent =
                             `Score: ${this.score} (+${timeBonus} Time, +${survivalBonus} Survival) · Avoided: ${this.obstaclesAvoided}`;
                     }
