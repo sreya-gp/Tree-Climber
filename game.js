@@ -145,6 +145,8 @@ class Player {
         this.state = "idle"; // idle | climbing | jumping | falling
         this.animTime = 0;
         this.knockbackTimer = 0;
+        this.coyoteTimer = 0;
+        this.jumpBufferTimer = 0;
     }
 
     placeOnStartBranch(branches) {
@@ -166,6 +168,8 @@ class Player {
         this.vx = 0;
         this.vy = 0;
         this.isClimbing = false;
+        this.coyoteTimer = 0;
+        this.jumpBufferTimer = 0;
         this.state = "idle";
     }
 
@@ -173,6 +177,16 @@ class Player {
         this.animTime += dt;
         if (this.knockbackTimer > 0) {
             this.knockbackTimer = Math.max(0, this.knockbackTimer - dt);
+        }
+        if (this.onGround) {
+            this.coyoteTimer = 0.12;
+        } else if (this.coyoteTimer > 0) {
+            this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+        }
+        if (input.jumpPressed) {
+            this.jumpBufferTimer = 0.14;
+        } else if (this.jumpBufferTimer > 0) {
+            this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
         }
 
         const moveLeft = input.left;
@@ -217,40 +231,30 @@ class Player {
         if (this.isClimbing) {
             if (!nearTrunk) {
                 this.isClimbing = false;
-            } else if (this.currentLevel === 4) {
-            skyGrad.addColorStop(0, "#13294b");
-            skyGrad.addColorStop(0.42, "#2c5282");
-            skyGrad.addColorStop(0.78, "#d97757");
-            skyGrad.addColorStop(1, "#f6ad55");
-        } else {
+            } else {
                 if (moveUp && !moveDown) {
                     this.vy = -this.climbSpeed;
                 } else if (moveDown && !moveUp) {
                     this.vy = this.climbSpeed;
-                } else if (this.currentLevel === 4) {
-            skyGrad.addColorStop(0, "#13294b");
-            skyGrad.addColorStop(0.42, "#2c5282");
-            skyGrad.addColorStop(0.78, "#d97757");
-            skyGrad.addColorStop(1, "#f6ad55");
-        } else {
+                } else {
                     this.vy = 0;
                 }
 
-                if (input.jumpPressed) {
+                if (this.jumpBufferTimer > 0) {
                     this.isClimbing = false;
                     this.vy = this.jumpForce;
+                    this.jumpBufferTimer = 0;
+                    this.coyoteTimer = 0;
+                    this.game.sfx.playJump();
                 }
             }
-        } else if (this.currentLevel === 4) {
-            skyGrad.addColorStop(0, "#13294b");
-            skyGrad.addColorStop(0.42, "#2c5282");
-            skyGrad.addColorStop(0.78, "#d97757");
-            skyGrad.addColorStop(1, "#f6ad55");
         } else {
-            // Jump from branch or ground
-            if (input.jumpPressed && this.onGround) {
+            // Jump from branch, ground, or within coyote time
+            if (this.jumpBufferTimer > 0 && (this.onGround || this.coyoteTimer > 0)) {
                 this.vy = this.jumpForce;
                 this.onGround = false;
+                this.coyoteTimer = 0;
+                this.jumpBufferTimer = 0;
                 this.game.sfx.playJump();
             }
 
@@ -295,7 +299,7 @@ class Player {
                 const withinX =
                     this.x + halfW * 0.6 >= branch.x &&
                     this.x - halfW * 0.6 <= branch.x + branch.width;
-                const crossedTop = prevY <= branch.y + 6 && this.y >= branch.y;
+                const crossedTop = prevY <= branch.y + 8 && this.y >= branch.y - 1;
 
                 if (withinX && crossedTop) {
                     this.y = branch.y;
@@ -565,13 +569,8 @@ class TreeClimberGame {
             ? { x: trunk.cx, y: groundY - 55 - 1500 * 4, radius: 38 }
             : null;
 
-        this.input = {
-            left: false,
-            right: false,
-            up: false,
-            down: false,
-            jumpPressed: false
-        };
+        this.pressedKeys = new Set();
+        this.jumpPressed = false;
 
         this.player = new Player(this);
         this.sfx = new SoundFX();
@@ -579,6 +578,7 @@ class TreeClimberGame {
         this.handleResize = this.handleResize.bind(this);
         this.handleKeyDown = this.handleKeyDown.bind(this);
         this.handleKeyUp = this.handleKeyUp.bind(this);
+        this.handleBlur = this.handleBlur.bind(this);
         this.gameLoop = this.gameLoop.bind(this);
     }
 
@@ -592,6 +592,7 @@ class TreeClimberGame {
         window.addEventListener("resize", this.handleResize);
         window.addEventListener("keydown", this.handleKeyDown);
         window.addEventListener("keyup", this.handleKeyUp);
+        window.addEventListener("blur", this.handleBlur);
 
         this.isRunning = true;
         this.lastTime = performance.now();
@@ -829,23 +830,39 @@ class TreeClimberGame {
         };
     }
 
+    handleBlur() {
+        this.pressedKeys.clear();
+        this.jumpPressed = false;
+    }
+
+    getInputState() {
+        return {
+            left: this.pressedKeys.has("ArrowLeft") || this.pressedKeys.has("KeyA"),
+            right: this.pressedKeys.has("ArrowRight") || this.pressedKeys.has("KeyD"),
+            up: this.pressedKeys.has("ArrowUp") || this.pressedKeys.has("KeyW"),
+            down: this.pressedKeys.has("ArrowDown") || this.pressedKeys.has("KeyS"),
+            jumpPressed: this.jumpPressed
+        };
+    }
+
     handleKeyDown(e) {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) {
+            if (this.gameState === "PLAYING") {
+                e.preventDefault();
+            }
+        }
         if ((e.code === "Escape" || e.code === "KeyP") && !e.repeat) {
             this.togglePause();
             return;
         }
-        if (e.code === "ArrowLeft" || e.code === "KeyA") this.input.left = true;
-        if (e.code === "ArrowRight" || e.code === "KeyD") this.input.right = true;
-        if (e.code === "ArrowUp" || e.code === "KeyW") this.input.up = true;
-        if (e.code === "ArrowDown" || e.code === "KeyS") this.input.down = true;
-        if (e.code === "Space" && !e.repeat) this.input.jumpPressed = true;
+        this.pressedKeys.add(e.code);
+        if (e.code === "Space" && !e.repeat) {
+            this.jumpPressed = true;
+        }
     }
 
     handleKeyUp(e) {
-        if (e.code === "ArrowLeft" || e.code === "KeyA") this.input.left = false;
-        if (e.code === "ArrowRight" || e.code === "KeyD") this.input.right = false;
-        if (e.code === "ArrowUp" || e.code === "KeyW") this.input.up = false;
-        if (e.code === "ArrowDown" || e.code === "KeyS") this.input.down = false;
+        this.pressedKeys.delete(e.code);
     }
 
     handleResize() {
@@ -1135,12 +1152,12 @@ class TreeClimberGame {
 
             this.player.update(
                 dt,
-                this.input,
+                this.getInputState(),
                 this.branches,
                 this.getTrunkBounds(),
                 this.getGroundY()
             );
-            this.input.jumpPressed = false;
+            this.jumpPressed = false;
 
             // Checkpoints on branches
             for (const branch of this.branches) {
