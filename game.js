@@ -140,6 +140,8 @@ class Player {
         this.onGround = false;
         if (!this.isClimbing && this.vy >= 0) {
             for (const branch of branches) {
+                if (branch.state === "collapsed") continue;
+
                 const withinX =
                     this.x + halfW * 0.6 >= branch.x &&
                     this.x - halfW * 0.6 <= branch.x + branch.width;
@@ -149,6 +151,10 @@ class Player {
                     this.y = branch.y;
                     this.vy = 0;
                     this.onGround = true;
+
+                    if (branch.type === "unstable" && branch.state === "intact") {
+                        branch.state = "shaking";
+                    }
                     break;
                 }
             }
@@ -595,16 +601,16 @@ class TreeClimberGame {
             const span = Math.max(240, groundY - 60 - topY);
             const step = span / 5;
 
-            // Single-screen beginner-friendly layout: wide, stable branches
+            // Single-screen beginner-friendly layout: wide, stable branches + 1 unstable training branch
             this.branches = [
                 // Starting platform at the bottom
-                { x: trunk.cx - 110, y: groundY - 55, width: 220, side: "center" },
-                { x: trunk.left - 175, y: groundY - 55 - step, width: 190, side: "left" },
-                { x: trunk.right - 15, y: groundY - 55 - step * 2, width: 190, side: "right" },
-                { x: trunk.left - 170, y: groundY - 55 - step * 3, width: 185, side: "left" },
-                { x: trunk.right - 15, y: groundY - 55 - step * 4, width: 185, side: "right" },
+                this.createBranch(trunk.cx - 110, groundY - 55, 220, "center", "stable"),
+                this.createBranch(trunk.left - 175, groundY - 55 - step, 190, "left", "stable"),
+                this.createBranch(trunk.right - 15, groundY - 55 - step * 2, 190, "right", "unstable"),
+                this.createBranch(trunk.left - 170, groundY - 55 - step * 3, 185, "left", "stable"),
+                this.createBranch(trunk.right - 15, groundY - 55 - step * 4, 185, "right", "stable"),
                 // Finish platform near the top
-                { x: trunk.cx - 95, y: topY, width: 190, side: "center" }
+                this.createBranch(trunk.cx - 95, topY, 190, "center", "stable")
             ];
 
             this.finishPoint = {
@@ -617,12 +623,26 @@ class TreeClimberGame {
 
         this.finishPoint = null;
         this.branches = [
-            { x: trunk.left - 135, y: groundY - 115, width: 150, side: "left" },
-            { x: trunk.right - 15, y: groundY - 225, width: 150, side: "right" },
-            { x: trunk.left - 125, y: groundY - 335, width: 140, side: "left" },
-            { x: trunk.right - 15, y: groundY - 445, width: 140, side: "right" }
+            this.createBranch(trunk.left - 135, groundY - 115, 150, "left", "stable"),
+            this.createBranch(trunk.right - 15, groundY - 225, 150, "right", "unstable"),
+            this.createBranch(trunk.left - 125, groundY - 335, 140, "left", "stable"),
+            this.createBranch(trunk.right - 15, groundY - 445, 140, "right", "unstable")
         ];
         this.ensureBranches();
+    }
+
+    createBranch(x, y, width, side, type = "stable") {
+        return {
+            x,
+            y,
+            width,
+            side,
+            type,
+            state: "intact", // intact | shaking | collapsed
+            shakeTimer: 0,
+            collapseY: 0,
+            collapseAlpha: 1
+        };
     }
 
     ensureBranches() {
@@ -639,8 +659,9 @@ class TreeClimberGame {
             const x = nextSide === "left"
                 ? trunk.left - width + 15
                 : trunk.right - 15;
+            const type = Math.random() < 0.38 ? "unstable" : "stable";
 
-            this.branches.push({ x, y, width, side: nextSide });
+            this.branches.push(this.createBranch(x, y, width, nextSide, type));
             highestY = y;
         }
     }
@@ -661,6 +682,20 @@ class TreeClimberGame {
                 this.getGroundY()
             );
             this.input.jumpPressed = false;
+
+            // Update unstable branches (shake -> crack -> collapse)
+            for (const branch of this.branches) {
+                if (branch.type !== "unstable") continue;
+                if (branch.state === "shaking") {
+                    branch.shakeTimer += dt;
+                    if (branch.shakeTimer >= 0.75) {
+                        branch.state = "collapsed";
+                    }
+                } else if (branch.state === "collapsed" && branch.collapseAlpha > 0) {
+                    branch.collapseY += 260 * dt;
+                    branch.collapseAlpha = Math.max(0, branch.collapseAlpha - 2.2 * dt);
+                }
+            }
 
             // Track climbing height & score
             const climbed = Math.max(0, Math.floor((this.startY - this.player.y) / 4));
@@ -943,21 +978,70 @@ class TreeClimberGame {
 
     drawBranches(ctx) {
         for (const branch of this.branches) {
-            // Branch wood
-            const grad = ctx.createLinearGradient(0, branch.y, 0, branch.y + 18);
-            grad.addColorStop(0, "#6d4429");
-            grad.addColorStop(1, "#3b2213");
+            if (branch.state === "collapsed" && branch.collapseAlpha <= 0) continue;
+
+            ctx.save();
+            let offsetX = 0;
+            let offsetY = branch.collapseY || 0;
+
+            if (branch.state === "shaking") {
+                offsetX = Math.sin(this.elapsedTime * 55) * 3.5;
+                offsetY += Math.cos(this.elapsedTime * 42) * 1.5;
+            }
+
+            if (branch.state === "collapsed") {
+                ctx.globalAlpha = branch.collapseAlpha;
+            }
+
+            const bx = branch.x + offsetX;
+            const by = branch.y + offsetY;
+
+            // Branch wood (distinct dry-amber tint for unstable branches)
+            const grad = ctx.createLinearGradient(0, by, 0, by + 18);
+            if (branch.type === "unstable") {
+                grad.addColorStop(0, "#9c6b3b");
+                grad.addColorStop(1, "#5e3819");
+            } else {
+                grad.addColorStop(0, "#6d4429");
+                grad.addColorStop(1, "#3b2213");
+            }
 
             ctx.fillStyle = grad;
             ctx.beginPath();
-            ctx.roundRect(branch.x, branch.y, branch.width, 18, 8);
+            ctx.roundRect(bx, by, branch.width, 18, 8);
             ctx.fill();
 
-            // Mossy top strip for grip/visual polish
-            ctx.fillStyle = "#53943c";
-            ctx.beginPath();
-            ctx.roundRect(branch.x + 6, branch.y, branch.width - 12, 5, 3);
-            ctx.fill();
+            if (branch.type === "unstable") {
+                // Dry/warning top strip + crack lines
+                ctx.fillStyle = "#c49a45";
+                ctx.beginPath();
+                ctx.roundRect(bx + 6, by, branch.width - 12, 4, 2);
+                ctx.fill();
+
+                const crackProgress = branch.state === "shaking"
+                    ? Math.min(1, branch.shakeTimer / 0.75)
+                    : 0.25;
+                ctx.strokeStyle = `rgba(36, 18, 8, ${0.45 + crackProgress * 0.5})`;
+                ctx.lineWidth = 1.5 + crackProgress * 1.5;
+
+                const midX = bx + branch.width * 0.5;
+                ctx.beginPath();
+                ctx.moveTo(midX - 18, by + 2);
+                ctx.lineTo(midX - 12, by + 10);
+                ctx.lineTo(midX - 16, by + 17);
+                ctx.moveTo(midX + 14, by + 2);
+                ctx.lineTo(midX + 8, by + 9);
+                ctx.lineTo(midX + 15, by + 17);
+                ctx.stroke();
+            } else {
+                // Lush mossy top strip on stable branches
+                ctx.fillStyle = "#53943c";
+                ctx.beginPath();
+                ctx.roundRect(bx + 6, by, branch.width - 12, 5, 3);
+                ctx.fill();
+            }
+
+            ctx.restore();
         }
     }
 
