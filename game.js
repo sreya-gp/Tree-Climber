@@ -7,6 +7,8 @@ class SoundFX {
         this.ctx = null;
         this.musicInterval = null;
         this.noteIndex = 0;
+        this.sfxEnabled = true;
+        this.musicEnabled = true;
     }
 
     ensureContext() {
@@ -73,8 +75,26 @@ class SoundFX {
         osc.stop(now + 0.13);
     }
 
+    playClick() {
+        if (!this.sfxEnabled) return;
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(720, now + 0.06);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.07);
+    }
+
     startMusic() {
-        if (this.musicInterval) return;
+        if (!this.musicEnabled || this.musicInterval) return;
         const notes = [261.63, 329.63, 392.0, 440.0, 392.0, 329.63];
         this.musicInterval = setInterval(() => {
             const ctx = this.ensureContext();
@@ -513,6 +533,9 @@ class TreeClimberGame {
             hudLives: document.getElementById("hud-lives"),
             menuScreen: document.getElementById("menu-screen"),
             levelScreen: document.getElementById("level-screen"),
+            howtoScreen: document.getElementById("howto-screen"),
+            settingsScreen: document.getElementById("settings-screen"),
+            aboutScreen: document.getElementById("about-screen"),
             pauseScreen: document.getElementById("pause-screen"),
             gameoverScreen: document.getElementById("gameover-screen"),
             gameoverStats: document.getElementById("gameover-stats"),
@@ -576,9 +599,50 @@ class TreeClimberGame {
     }
 
     bindUI() {
-        document.getElementById("btn-play")?.addEventListener("click", () => this.startGame(this.currentLevel));
-        document.getElementById("btn-levels")?.addEventListener("click", () => this.setGameState("LEVEL_SELECT"));
-        document.getElementById("btn-level-back")?.addEventListener("click", () => this.setGameState("MENU"));
+        document.getElementById("btn-play")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            this.setGameState("LEVEL_SELECT");
+        });
+        document.getElementById("btn-howto")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            this.setGameState("HOWTO");
+        });
+        document.getElementById("btn-levels")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            this.setGameState("LEVEL_SELECT");
+        });
+        document.getElementById("btn-settings")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            this.setGameState("SETTINGS");
+        });
+        document.getElementById("btn-about")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            this.setGameState("ABOUT");
+        });
+        document.getElementById("btn-level-back")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            this.setGameState("MENU");
+        });
+        document.getElementById("btn-howto-back")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            this.setGameState("MENU");
+        });
+        document.getElementById("btn-settings-back")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            this.setGameState("MENU");
+        });
+        document.getElementById("btn-about-back")?.addEventListener("click", () => {
+            this.sfx.playClick();
+            this.setGameState("MENU");
+        });
+
+        document.getElementById("opt-music")?.addEventListener("change", (e) => {
+            this.sfx.musicEnabled = e.target.checked;
+            if (!this.sfx.musicEnabled) this.sfx.stopMusic();
+        });
+        document.getElementById("opt-sfx")?.addEventListener("change", (e) => {
+            this.sfx.sfxEnabled = e.target.checked;
+        });
 
         document.querySelectorAll(".level-btn").forEach((btn) => {
             btn.addEventListener("click", () => {
@@ -640,12 +704,16 @@ class TreeClimberGame {
     setGameState(state) {
         this.gameState = state;
         const {
-            hud, menuScreen, levelScreen, pauseScreen, gameoverScreen, victoryScreen
+            hud, menuScreen, levelScreen, howtoScreen, settingsScreen, aboutScreen,
+            pauseScreen, gameoverScreen, victoryScreen
         } = this.ui;
 
         hud?.classList.toggle("hidden", state !== "PLAYING" && state !== "PAUSED");
         menuScreen?.classList.toggle("hidden", state !== "MENU");
         levelScreen?.classList.toggle("hidden", state !== "LEVEL_SELECT");
+        howtoScreen?.classList.toggle("hidden", state !== "HOWTO");
+        settingsScreen?.classList.toggle("hidden", state !== "SETTINGS");
+        aboutScreen?.classList.toggle("hidden", state !== "ABOUT");
         pauseScreen?.classList.toggle("hidden", state !== "PAUSED");
         gameoverScreen?.classList.toggle("hidden", state !== "GAMEOVER");
         victoryScreen?.classList.toggle("hidden", state !== "VICTORY");

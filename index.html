@@ -42,16 +42,87 @@
         </header>
 
         <!-- Main Menu -->
-        <section id="menu-screen" class="overlay-screen">
-            <div class="menu-card">
-                <p class="eyebrow">2D Forest Adventure</p>
-                <h1 class="game-title">Tree Climber</h1>
-                <p class="menu-subtitle">Leap between mossy branches, climb the ancient trunk, and reach the sunlit canopy.</p>
-                <div class="menu-actions">
-                    <button id="btn-play" class="btn btn-primary" type="button">Play</button>
-                    <button id="btn-levels" class="btn btn-secondary" type="button">Select Level</button>
+        <section id="menu-screen" class="overlay-screen menu-hero">
+            <div class="hero-content">
+                <div class="title-banner">
+                    <span class="title-emblem" aria-hidden="true">🌿</span>
+                    <h1 class="hero-title">TREE CLIMBER</h1>
+                    <p class="hero-subtitle">THE FOREST ADVENTURE</p>
                 </div>
-                <p class="controls-hint">Move: A/D or Arrows · Climb: W/S · Jump: Space · Pause: Esc</p>
+
+                <nav class="hero-menu" aria-label="Main Menu">
+                    <button id="btn-play" class="adv-btn adv-btn-primary" type="button">
+                        <span class="btn-icon-badge">▶</span>
+                        <span class="btn-text">PLAY GAME</span>
+                    </button>
+                    <button id="btn-howto" class="adv-btn" type="button">
+                        <span class="btn-icon-badge">📖</span>
+                        <span class="btn-text">HOW TO PLAY</span>
+                    </button>
+                    <button id="btn-levels" class="adv-btn" type="button">
+                        <span class="btn-icon-badge">🗺️</span>
+                        <span class="btn-text">LEVELS</span>
+                    </button>
+                    <button id="btn-settings" class="adv-btn" type="button">
+                        <span class="btn-icon-badge">⚙️</span>
+                        <span class="btn-text">SETTINGS</span>
+                    </button>
+                    <button id="btn-about" class="adv-btn" type="button">
+                        <span class="btn-icon-badge">🌲</span>
+                        <span class="btn-text">ABOUT GAME</span>
+                    </button>
+                </nav>
+            </div>
+        </section>
+
+        <!-- How To Play Screen -->
+        <section id="howto-screen" class="overlay-screen hidden">
+            <div class="menu-card">
+                <h2 class="screen-title">How To Play</h2>
+                <div class="info-list">
+                    <div class="info-item"><strong>Move:</strong> A / D or Left / Right Arrows</div>
+                    <div class="info-item"><strong>Climb Trunk:</strong> W / S or Up / Down Arrows</div>
+                    <div class="info-item"><strong>Jump:</strong> Spacebar</div>
+                    <div class="info-item"><strong>Pause:</strong> Esc or P</div>
+                    <div class="info-item"><strong>Tip:</strong> Watch for shaking unstable branches, wind gusts, and wildlife hazards!</div>
+                </div>
+                <button id="btn-howto-back" class="adv-btn adv-btn-secondary" type="button">
+                    <span class="btn-text">BACK</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Settings Screen -->
+        <section id="settings-screen" class="overlay-screen hidden">
+            <div class="menu-card">
+                <h2 class="screen-title">Settings</h2>
+                <div class="settings-list">
+                    <label class="setting-row">
+                        <span>Background Music</span>
+                        <input id="opt-music" type="checkbox" checked>
+                    </label>
+                    <label class="setting-row">
+                        <span>Sound Effects</span>
+                        <input id="opt-sfx" type="checkbox" checked>
+                    </label>
+                </div>
+                <button id="btn-settings-back" class="adv-btn adv-btn-secondary" type="button">
+                    <span class="btn-text">BACK</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- About Game Screen -->
+        <section id="about-screen" class="overlay-screen hidden">
+            <div class="menu-card">
+                <h2 class="screen-title">About Tree Climber</h2>
+                <p class="menu-subtitle">
+                    Embark on a vertical 2D forest adventure! Leap across mossy branches, scale ancient trunks,
+                    brave wind gusts and wildlife hazards, and conquer the four levels from Forest Beginner to Summit Survivor.
+                </p>
+                <button id="btn-about-back" class="adv-btn adv-btn-secondary" type="button">
+                    <span class="btn-text">BACK</span>
+                </button>
             </div>
         </section>
 

@@ -231,3 +231,137 @@ body {
     color: #9ccc65;
     opacity: 0.9;
 }
+
+/* Commercial Adventure Home Page */
+.menu-hero {
+    background: radial-gradient(circle at center, rgba(12, 30, 18, 0.18) 0%, rgba(7, 18, 11, 0.62) 100%);
+    backdrop-filter: none;
+}
+
+.hero-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 26px;
+    width: 100%;
+    max-width: 420px;
+    padding: 16px;
+}
+
+.title-banner {
+    text-align: center;
+    padding: 18px 28px;
+    border-radius: 20px;
+    background: linear-gradient(180deg, rgba(35, 22, 12, 0.86), rgba(20, 44, 26, 0.88));
+    border: 2px solid #d4af37;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 236, 179, 0.35);
+}
+
+.title-emblem {
+    display: inline-block;
+    font-size: 1.6rem;
+    margin-bottom: 4px;
+}
+
+.hero-title {
+    font-size: clamp(2.1rem, 5vw, 2.9rem);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    background: linear-gradient(180deg, #fff8dc 0%, #f6d365 55%, #d49b27 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+}
+
+.hero-subtitle {
+    margin-top: 6px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    color: #aed581;
+}
+
+.hero-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 320px;
+}
+
+.adv-btn {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    padding: 13px 22px;
+    border-radius: 999px;
+    border: 2px solid #c59b27;
+    background: linear-gradient(180deg, #4b2e19 0%, #2e1b0e 100%);
+    color: #fff8e1;
+    font-size: 0.98rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 224, 130, 0.3);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.adv-btn:hover {
+    transform: translateY(-2px) scale(1.02);
+    filter: brightness(1.12);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.55), 0 0 14px rgba(212, 175, 55, 0.45);
+}
+
+.adv-btn:active {
+    transform: translateY(0) scale(0.99);
+}
+
+.adv-btn-primary {
+    background: linear-gradient(180deg, #66bb6a 0%, #2e7d32 100%);
+    border-color: #ffd54f;
+    color: #ffffff;
+    font-size: 1.06rem;
+    padding: 15px 24px;
+}
+
+.adv-btn-secondary {
+    margin-top: 10px;
+    background: linear-gradient(180deg, #3b5e3c 0%, #203822 100%);
+}
+
+.btn-icon-badge {
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.info-list,
+.settings-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 18px;
+    text-align: left;
+}
+
+.info-item,
+.setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(212, 175, 55, 0.25);
+    font-size: 0.9rem;
+    color: #e8f5e9;
+}
+
+.setting-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #66bb6a;
+    cursor: pointer;
+}
