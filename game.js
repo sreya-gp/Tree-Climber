@@ -5,6 +5,8 @@
 class SoundFX {
     constructor() {
         this.ctx = null;
+        this.musicInterval = null;
+        this.noteIndex = 0;
     }
 
     ensureContext() {
@@ -69,6 +71,34 @@ class SoundFX {
         gain.connect(ctx.destination);
         osc.start(now);
         osc.stop(now + 0.13);
+    }
+
+    startMusic() {
+        if (this.musicInterval) return;
+        const notes = [261.63, 329.63, 392.0, 440.0, 392.0, 329.63];
+        this.musicInterval = setInterval(() => {
+            const ctx = this.ensureContext();
+            if (!ctx || ctx.state !== "running") return;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(notes[this.noteIndex % notes.length], now);
+            this.noteIndex += 1;
+            gain.gain.setValueAtTime(0.025, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.46);
+        }, 550);
+    }
+
+    stopMusic() {
+        if (this.musicInterval) {
+            clearInterval(this.musicInterval);
+            this.musicInterval = null;
+        }
     }
 }
 
@@ -619,6 +649,12 @@ class TreeClimberGame {
         pauseScreen?.classList.toggle("hidden", state !== "PAUSED");
         gameoverScreen?.classList.toggle("hidden", state !== "GAMEOVER");
         victoryScreen?.classList.toggle("hidden", state !== "VICTORY");
+
+        if (state === "PLAYING") {
+            this.sfx.startMusic();
+        } else {
+            this.sfx.stopMusic();
+        }
     }
 
     startGame(level = 1) {
@@ -1369,9 +1405,13 @@ class TreeClimberGame {
                             this.ui.victoryStats.textContent =
                                 `Total Score: ${this.score} · Time: ${this.formatTime(this.playTime)} · Levels: 4/4 · Rewards: 🏆 Summit Crown`;
                         }
-                    } else if (this.ui.victoryStats) {
-                        this.ui.victoryStats.textContent =
-                            `Score: ${this.score} (+${timeBonus} Time, +${survivalBonus} Survival) · Avoided: ${this.obstaclesAvoided}`;
+                    } else {
+                        const titleEl = this.ui.victoryScreen?.querySelector(".screen-title");
+                        if (titleEl) titleEl.textContent = "Level Completed!";
+                        if (this.ui.victoryStats) {
+                            this.ui.victoryStats.textContent =
+                                `Score: ${this.score} (+${timeBonus} Time, +${survivalBonus} Survival) · Avoided: ${this.obstaclesAvoided}`;
+                        }
                     }
                     this.setGameState("VICTORY");
                     return;
