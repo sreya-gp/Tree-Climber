@@ -547,14 +547,14 @@ class TreeClimberGame {
     loadUnlockedLevel() {
         try {
             const saved = Number(localStorage.getItem("treeClimber_unlockedLevel"));
-            return saved >= 1 && saved <= 3 ? saved : 1;
+            return saved >= 1 && saved <= 4 ? saved : 1;
         } catch {
             return 1;
         }
     }
 
     unlockNextLevel() {
-        if (this.currentLevel >= this.unlockedLevel && this.currentLevel < 3) {
+        if (this.currentLevel >= this.unlockedLevel && this.currentLevel < 4) {
             this.unlockedLevel = this.currentLevel + 1;
             try {
                 localStorage.setItem("treeClimber_unlockedLevel", String(this.unlockedLevel));
@@ -1268,16 +1268,17 @@ class TreeClimberGame {
             } else {
                 const target = this.levelTargets[this.currentLevel] || 400;
                 if (this.maxHeightClimbed >= target) {
-                    const completionBonus = this.currentLevel === 2 ? 750 : 1000;
+                    const completionBonus = this.currentLevel === 2 ? 750 : 1200;
                     const timeBonus = Math.max(0, Math.floor(this.countdownTime)) * 15;
-                    this.bonusScore += completionBonus + timeBonus;
-                    this.score += completionBonus + timeBonus;
+                    const survivalBonus = this.lives * 200 + this.health * 5;
+                    this.bonusScore += completionBonus + timeBonus + survivalBonus;
+                    this.score += completionBonus + timeBonus + survivalBonus;
                     this.saveLevelScore(this.currentLevel, this.score);
                     this.unlockNextLevel();
                     this.updateHUD();
                     if (this.ui.victoryStats) {
                         this.ui.victoryStats.textContent =
-                            `Score: ${this.score} (+${timeBonus} Time Bonus) · Obstacles Avoided: ${this.obstaclesAvoided}`;
+                            `Score: ${this.score} (+${timeBonus} Time, +${survivalBonus} Survival) · Avoided: ${this.obstaclesAvoided}`;
                     }
                     this.setGameState("VICTORY");
                     return;
