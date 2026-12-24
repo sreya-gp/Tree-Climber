@@ -686,7 +686,7 @@ class TreeClimberGame {
         });
         document.getElementById("btn-tut-practice")?.addEventListener("click", () => {
             this.sfx.playClick();
-            this.startGame(1);
+            this.startGame(0);
         });
         document.getElementById("btn-settings-back")?.addEventListener("click", () => {
             this.sfx.playClick();
@@ -721,7 +721,7 @@ class TreeClimberGame {
         document.getElementById("btn-menu-gameover")?.addEventListener("click", () => this.setGameState("MENU"));
 
         document.getElementById("btn-victory-next")?.addEventListener("click", () => {
-            const nextLevel = this.currentLevel < 4 ? this.currentLevel + 1 : 1;
+            const nextLevel = this.currentLevel === 0 ? 1 : (this.currentLevel < 4 ? this.currentLevel + 1 : 1);
             this.startGame(nextLevel);
         });
         document.getElementById("btn-victory-retry")?.addEventListener("click", () => {
@@ -944,11 +944,13 @@ class TreeClimberGame {
     }
 
     updateHUD() {
-        if (this.ui.hudLevel) this.ui.hudLevel.textContent = String(this.currentLevel);
+        if (this.ui.hudLevel) {
+            this.ui.hudLevel.textContent = this.currentLevel === 0 ? "Practice" : String(this.currentLevel);
+        }
         if (this.ui.hudScore) this.ui.hudScore.textContent = String(this.score);
         if (this.ui.hudProgress) this.ui.hudProgress.textContent = `${this.getClimbingProgress()}%`;
         if (this.ui.hudTimer) {
-            this.ui.hudTimer.textContent = this.currentLevel === 1
+            this.ui.hudTimer.textContent = this.currentLevel <= 1
                 ? `${this.formatTime(this.playTime)} (Relaxed)`
                 : this.formatTime(Math.max(0, this.countdownTime));
         }
@@ -1092,6 +1094,24 @@ class TreeClimberGame {
         this.windStrength = 0;
         this.windTarget = 0;
         this.windTimer = 4.0;
+
+        if (this.currentLevel === 0) {
+            const topY = 120;
+            const span = Math.max(220, groundY - 60 - topY);
+            const step = span / 4;
+
+            // Practice Mode: 3 stable branches + 2 unstable branches + safe ground
+            this.branches = [
+                this.createBranch(trunk.cx - 115, groundY - 55, 230, "center", "stable"),
+                this.createBranch(trunk.left - 175, groundY - 55 - step, 190, "left", "unstable"),
+                this.createBranch(trunk.right - 15, groundY - 55 - step * 2, 190, "right", "stable"),
+                this.createBranch(trunk.left - 175, groundY - 55 - step * 3, 190, "left", "unstable"),
+                this.createBranch(trunk.cx - 95, topY, 190, "center", "stable")
+            ];
+
+            this.finishPoint = { x: trunk.cx, y: topY, radius: 34 };
+            return;
+        }
 
         if (this.currentLevel === 1) {
             const topY = 105;
@@ -1555,7 +1575,25 @@ class TreeClimberGame {
             const pointsPerMeter = this.currentLevel === 1 ? 10 : (this.currentLevel === 2 ? 15 : 20);
             this.score = this.maxHeightClimbed * pointsPerMeter + this.bonusScore;
 
-            if (this.currentLevel === 1) {
+            if (this.currentLevel === 0) {
+            const topY = 120;
+            const span = Math.max(220, groundY - 60 - topY);
+            const step = span / 4;
+
+            // Practice Mode: 3 stable branches + 2 unstable branches + safe ground
+            this.branches = [
+                this.createBranch(trunk.cx - 115, groundY - 55, 230, "center", "stable"),
+                this.createBranch(trunk.left - 175, groundY - 55 - step, 190, "left", "unstable"),
+                this.createBranch(trunk.right - 15, groundY - 55 - step * 2, 190, "right", "stable"),
+                this.createBranch(trunk.left - 175, groundY - 55 - step * 3, 190, "left", "unstable"),
+                this.createBranch(trunk.cx - 95, topY, 190, "center", "stable")
+            ];
+
+            this.finishPoint = { x: trunk.cx, y: topY, radius: 34 };
+            return;
+        }
+
+        if (this.currentLevel === 1) {
                 this.cameraY = 0;
             } else if (this.currentLevel === 4) {
             skyGrad.addColorStop(0, "#13294b");
@@ -1595,10 +1633,22 @@ class TreeClimberGame {
             }
 
             // Check level victory target
-            if (this.currentLevel === 1 && this.finishPoint) {
+            if (this.currentLevel <= 1 && this.finishPoint) {
                 const dx = this.player.x - this.finishPoint.x;
                 const dy = (this.player.y - this.player.height * 0.5) - (this.finishPoint.y - 18);
                 if (Math.hypot(dx, dy) <= this.finishPoint.radius + 16) {
+                    if (this.currentLevel === 0) {
+                        const titleEl = this.ui.victoryScreen?.querySelector(".screen-title");
+                        const nextBtn = document.getElementById("btn-victory-next");
+                        if (titleEl) titleEl.textContent = "Training Complete!";
+                        if (nextBtn) nextBtn.textContent = "Start Level 1";
+                        if (this.ui.victoryStats) {
+                            this.ui.victoryStats.textContent =
+                                `Great job! You mastered movement, jumping, and unstable branches.`;
+                        }
+                        this.setGameState("VICTORY");
+                        return;
+                    }
                     const completionBonus = 500;
                     this.bonusScore += completionBonus;
                     this.score += completionBonus;
@@ -1746,9 +1796,37 @@ class TreeClimberGame {
         if (this.gameState === "PLAYING" && Math.abs(this.windStrength) > 0.12) {
             this.drawWindEffects(ctx);
         }
+        if (this.gameState === "PLAYING" && this.currentLevel === 0) {
+            this.drawPracticeOverlay(ctx);
+        }
         if (this.gameState === "HOWTO") {
             this.renderTutorialDemo();
         }
+    }
+
+    drawPracticeOverlay(ctx) {
+        ctx.save();
+        const boxW = Math.min(380, this.width - 32);
+        const bx = (this.width - boxW) / 2;
+        const by = 68;
+
+        ctx.fillStyle = "rgba(16, 36, 22, 0.82)";
+        ctx.strokeStyle = "rgba(212, 175, 55, 0.55)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, boxW, 56, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#fff8e1";
+        ctx.font = "bold 13px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("PRACTICE MODE — Safe Landing Area · No Enemies", this.width / 2, by + 20);
+
+        ctx.fillStyle = "#aed581";
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.fillText("Move: [A/D] or [←/→]  ·  Climb: [W/S]  ·  Jump: [SPACE]", this.width / 2, by + 40);
+        ctx.restore();
     }
 
     drawWindEffects(ctx) {
@@ -1825,6 +1903,24 @@ class TreeClimberGame {
 
     drawSkyAndBackground(ctx, groundY) {
         const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+        if (this.currentLevel === 0) {
+            const topY = 120;
+            const span = Math.max(220, groundY - 60 - topY);
+            const step = span / 4;
+
+            // Practice Mode: 3 stable branches + 2 unstable branches + safe ground
+            this.branches = [
+                this.createBranch(trunk.cx - 115, groundY - 55, 230, "center", "stable"),
+                this.createBranch(trunk.left - 175, groundY - 55 - step, 190, "left", "unstable"),
+                this.createBranch(trunk.right - 15, groundY - 55 - step * 2, 190, "right", "stable"),
+                this.createBranch(trunk.left - 175, groundY - 55 - step * 3, 190, "left", "unstable"),
+                this.createBranch(trunk.cx - 95, topY, 190, "center", "stable")
+            ];
+
+            this.finishPoint = { x: trunk.cx, y: topY, radius: 34 };
+            return;
+        }
+
         if (this.currentLevel === 1) {
             skyGrad.addColorStop(0, "#2f6b47");
             skyGrad.addColorStop(0.45, "#4c9158");
